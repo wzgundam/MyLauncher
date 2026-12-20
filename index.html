@@ -10,7 +10,7 @@
 <body>
 <div id="app">
   <header class="topbar">
-    <div class="clock"><span id="clockTime">--:--</span><span id="clockDate"></span></div>
+    <div class="clock"><span id="clockTime">--:--</span><span id="clockDate"></span><span class="ddays" id="ddays"></span></div>
     <div class="topbar-actions">
       <button type="button" class="btn" id="btnToggleTasks" aria-pressed="true"><span class="i" data-icon="list-checks" aria-hidden="true"></span>タスク</button>
       <button type="button" class="btn" id="btnSettings"><span class="i" data-icon="settings" aria-hidden="true"></span>設定</button>
@@ -28,6 +28,7 @@
       <div class="search-wrap">
         <span class="i" data-icon="search" aria-hidden="true"></span>
         <input type="text" id="search" class="search" placeholder="ショートカットを絞り込み / Enter で Web 検索（/ キーでここに移動）" autocomplete="off" aria-label="ショートカットを検索">
+        <span class="engine-tag" id="searchEngine">Google</span>
         <kbd class="kbd">/</kbd>
       </div>
       <div id="pages"></div>
@@ -164,6 +165,20 @@
           <option value="ko">한국어</option>
         </select>
       </div>
+      <h4>Web 検索</h4>
+      <div class="row gap">
+        <span class="small">検索エンジン</span>
+        <select id="setEngine" aria-label="検索エンジン"></select>
+      </div>
+      <p class="muted small">検索欄の先頭に「g 」「n 」「y 」「b 」「d 」を付けると、Google・NAVER・YouTube・Bing・DuckDuckGo で探します（例: n 날씨）。合うショートカットが 1 つだけのときは、Enter でそれを開きます（Shift+Enter で Web 検索）。</p>
+      <h4>D-day</h4>
+      <ul class="dday-list" id="ddayList"></ul>
+      <div class="row gap dday-add">
+        <input type="text" id="ddayName" placeholder="名前（例: 旅行）" maxlength="30" aria-label="D-day の名前">
+        <input type="text" id="ddayDate" placeholder="日付" readonly aria-label="D-day の日付">
+        <button type="button" class="btn" id="btnDdayAdd"><span class="i" data-icon="plus" aria-hidden="true"></span>追加</button>
+      </div>
+      <p class="muted small">近い順に 3 つまで、上の時計の横に表示します。</p>
       <h4>開き方</h4>
       <label class="check"><input type="checkbox" id="setNewTab"> アイコンを押したとき新しいタブで開く</label>
       <p class="muted small">オフにすると同じタブで開きます（Ctrl+クリック / 中クリックでは常に新しいタブ）。</p>
@@ -250,10 +265,61 @@
       </div>
       <label class="check small"><input type="checkbox" id="setExportBg" checked> 背景の画像も含める（ファイルが大きくなります）</label>
       <p class="muted small">データはこのブラウザの中に保存されます（設定とタスクは localStorage、アイコンと背景の画像は IndexedDB）。エクスポートしたファイルには、アイコンの画像もすべて入ります。</p>
+      <h4>自動バックアップ</h4>
+      <div class="row gap">
+        <span class="small">保存する間隔</span>
+        <select id="setAutoBackup" aria-label="自動バックアップの間隔">
+          <option value="off">しない</option>
+          <option value="daily">毎日</option>
+          <option value="weekly">毎週</option>
+        </select>
+      </div>
+      <p class="muted small" id="autoBackupStatus"></p>
+      <h4>ブラウザのブックマーク</h4>
+      <button type="button" class="btn" id="btnBookmarks"><span class="i" data-icon="bookmark" aria-hidden="true"></span>ブックマークから取り込む…</button>
+      <h4>点検</h4>
+      <button type="button" class="btn" id="btnCheckLinks"><span class="i" data-icon="search" aria-hidden="true"></span>開けないショートカットを探す</button>
+      <p class="muted small" id="checkStatus">Web のアドレスは、ページが無くなっていないか（404 など）を確かめます。ローカルのパスは、補助スクリプトが入っているときだけ確かめます。</p>
     </section>
 
     <div class="dialog-actions">
       <button type="button" class="btn primary" id="btnSettingsClose">閉じる</button>
+    </div>
+  </div>
+</div>
+
+<!-- ブックマークの取り込み -->
+<div class="overlay hidden" id="dlgBookmarks">
+  <div class="dialog bm-dialog" role="dialog" aria-modal="true" aria-labelledby="bmTitle">
+    <h3 id="bmTitle">ブックマークから取り込む</h3>
+    <p class="muted small">取り込むフォルダーを選んでください（数字は、そのフォルダーに直接入っているブックマークの数です）。</p>
+    <ul class="bm-list" id="bmList"></ul>
+    <div class="row gap">
+      <span class="small">取り込み先</span>
+      <select id="bmMode" aria-label="取り込み先">
+        <option value="page">フォルダーごとに新しいページを作る</option>
+        <option value="folder">今のページに、アイコンのフォルダーとして入れる</option>
+      </select>
+    </div>
+    <p class="muted small">すでに登録されているアドレスは飛ばします。</p>
+    <div class="dialog-actions">
+      <span class="muted small" id="bmCount"></span>
+      <span class="spacer"></span>
+      <button type="button" class="btn" id="btnBmCancel">キャンセル</button>
+      <button type="button" class="btn primary" id="btnBmImport">取り込む</button>
+    </div>
+  </div>
+</div>
+
+<!-- 開けないショートカットの点検結果 -->
+<div class="overlay hidden" id="dlgCheck">
+  <div class="dialog check-dialog" role="dialog" aria-modal="true" aria-labelledby="ckTitle">
+    <h3 id="ckTitle">開けないショートカット</h3>
+    <ul class="ck-list" id="ckList"></ul>
+    <div class="dialog-actions">
+      <span class="muted small" id="ckNote"></span>
+      <span class="spacer"></span>
+      <button type="button" class="btn primary" id="btnCkClose">閉じる</button>
     </div>
   </div>
 </div>

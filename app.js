@@ -145,7 +145,10 @@
     copy: [['rect', { x: 8, y: 8, width: 14, height: 14, rx: 2 }], ['path', { d: 'M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2' }]],
     'arrow-right': [['path', { d: 'M5 12h14' }], ['path', { d: 'm12 5 7 7-7 7' }]],
     app: [['rect', { x: 3, y: 3, width: 18, height: 18, rx: 3 }], ['path', { d: 'M3 8h18' }], ['path', { d: 'M7 5.5h.01' }], ['path', { d: 'M10 5.5h.01' }]],
-    star: [['polygon', { points: '12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2', fill: 'currentColor' }]]
+    star: [['polygon', { points: '12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2', fill: 'currentColor' }]],
+    bookmark: [['path', { d: 'm19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z' }]],
+    'link-off': [['path', { d: 'M9 17H7A5 5 0 0 1 7 7' }], ['path', { d: 'M15 7h2a5 5 0 0 1 4 8' }], ['path', { d: 'M8 12h4' }], ['path', { d: 'm2 2 20 20' }]],
+    postpone: [['path', { d: 'M12 6v6l2 1' }], ['path', { d: 'M20.5 13A8.5 8.5 0 1 1 18 6.5' }], ['path', { d: 'M21 3v5h-5' }]]
   };
   var SVG_NS = 'http://www.w3.org/2000/svg';
   function svgIcon(name, cls) {
@@ -201,7 +204,7 @@
   var undoAction = null;
   var commitSeq = 0;
   function snapshot() {
-    return JSON.stringify({ pages: data.pages, folders: data.folders, shortcuts: data.shortcuts, tasks: data.tasks });
+    return JSON.stringify({ pages: data.pages, folders: data.folders, shortcuts: data.shortcuts, tasks: data.tasks, ddays: data.ddays });
   }
   function offerUndo(msg, snap) {
     var act = { snap: snap, seq: commitSeq };
@@ -213,7 +216,7 @@
     undoAction = null;
     if (!a || a.seq !== commitSeq) return;
     var o = JSON.parse(a.snap);
-    data.pages = o.pages; data.folders = o.folders || []; data.shortcuts = o.shortcuts; data.tasks = o.tasks;
+    data.pages = o.pages; data.folders = o.folders || []; data.shortcuts = o.shortcuts; data.tasks = o.tasks; data.ddays = o.ddays || [];
     commit();
     toast(T('元に戻しました。'));
   }
@@ -318,6 +321,15 @@
   /* ===================================================================
    * データ
    * =================================================================== */
+  // Web 検索のエンジン（検索欄の先頭に「n 」のように頭文字と空白を付けると、そのエンジンで探す）
+  var ENGINES = {
+    google: { name: 'Google', key: 'g', url: 'https://www.google.com/search?q=' },
+    naver: { name: 'NAVER', key: 'n', url: 'https://search.naver.com/search.naver?query=' },
+    youtube: { name: 'YouTube', key: 'y', url: 'https://www.youtube.com/results?search_query=' },
+    bing: { name: 'Bing', key: 'b', url: 'https://www.bing.com/search?q=' },
+    duckduckgo: { name: 'DuckDuckGo', key: 'd', url: 'https://duckduckgo.com/?q=' }
+  };
+
   function defaultSettings() {
     return {
       newTab: true, sameTab: false, showTasks: true, useHelper: true,
@@ -325,7 +337,11 @@
       notify: true, notifyHour: 9,
       theme: 'auto',        // auto | light | dark
       quick: 'recent',      // 上の「最近使った」の列: off | recent | frequent
-      pageMode: 'scroll'    // scroll（全ページを縦に並べる）| tabs（1 ページずつ）
+      pageMode: 'scroll',   // scroll（全ページを縦に並べる）| tabs（1 ページずつ）
+      engine: 'google',     // Web 検索: google | naver | youtube | bing | duckduckgo
+      autoBackup: 'off',    // 自動バックアップ: off | daily | weekly
+      backupLast: 0,        // 最後に自動バックアップした時刻
+      backupIds: []         // 自動バックアップのダウンロードの id（古いものから消す）
     };
   }
 
@@ -366,7 +382,7 @@
   // 読み込むときは必ずここを通す。足りない項目は初期値で補う。
   function normalize(raw) {
     if (!raw || typeof raw !== 'object') raw = {};
-    var d = { pages: [], folders: [], shortcuts: [], tasks: [], settings: {} };
+    var d = { pages: [], folders: [], shortcuts: [], tasks: [], ddays: [], settings: {} };
     var used = {};
 
     // アイコンのフォルダー { id, name }。中身はショートカットの folder で決まる
@@ -440,10 +456,25 @@
         priority: clampInt(t.priority, 0, 2, 1),
         created: typeof t.created === 'number' && isFinite(t.created) ? t.created : Date.now(),
         memo: typeof t.memo === 'string' ? t.memo.slice(0, 5000) : '',
-        repeat: REPEATS.indexOf(t.repeat) > 0 ? t.repeat : ''   // 繰り返し
+        repeat: REPEATS.indexOf(t.repeat) > 0 ? t.repeat : '',  // 繰り返し
+        order: typeof t.order === 'number' && isFinite(t.order) ? t.order : null   // 締切日なしのタスクの並び順
       });
     });
     tidyFolders(d);
+    // 並び順のないタスクには、今までの並び（重要度の高い順 → 古い順）で番号を付ける
+    var maxOrder = d.tasks.reduce(function (m, t) { return t.order !== null && t.order > m ? t.order : m; }, -1);
+    d.tasks.filter(function (t) { return t.order === null; })
+      .sort(function (a, b) { return b.priority - a.priority || a.created - b.created; })
+      .forEach(function (t) { t.order = ++maxOrder; });
+    // D-day（{ id, name, date }。上の時計の横に出す）
+    (Array.isArray(raw.ddays) ? raw.ddays : []).slice(0, 20).forEach(function (x) {
+      if (!x || typeof x !== 'object') return;
+      var name = str(x.name, 30);
+      if (!name || typeof x.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(x.date)) return;
+      var id = okId(x.id) && !used[x.id] ? x.id : uid();
+      used[id] = true;
+      d.ddays.push({ id: id, name: name, date: x.date });
+    });
 
     var rs = raw.settings && typeof raw.settings === 'object' ? raw.settings : {};
     var def = defaultSettings();
@@ -463,6 +494,10 @@
     st.theme = ['auto', 'light', 'dark'].indexOf(rs.theme) >= 0 ? rs.theme : def.theme;
     st.quick = ['off', 'recent', 'frequent'].indexOf(rs.quick) >= 0 ? rs.quick : def.quick;
     st.pageMode = ['scroll', 'tabs'].indexOf(rs.pageMode) >= 0 ? rs.pageMode : def.pageMode;
+    st.engine = Object.prototype.hasOwnProperty.call(ENGINES, rs.engine) ? rs.engine : def.engine;
+    st.autoBackup = ['off', 'daily', 'weekly'].indexOf(rs.autoBackup) >= 0 ? rs.autoBackup : def.autoBackup;
+    st.backupLast = typeof rs.backupLast === 'number' && isFinite(rs.backupLast) ? rs.backupLast : 0;
+    st.backupIds = Array.isArray(rs.backupIds) ? rs.backupIds.filter(function (x) { return typeof x === 'number' && x > 0 && x % 1 === 0; }).slice(-20) : [];
     st.bg = okBg(rs.bg) || { type: 'none', id: '' };
     return d;
   }
@@ -549,7 +584,7 @@
   function save() {
     var pending = [];
     var out = {
-      pages: data.pages, folders: data.folders, tasks: data.tasks, settings: data.settings,
+      pages: data.pages, folders: data.folders, tasks: data.tasks, ddays: data.ddays, settings: data.settings,
       shortcuts: data.shortcuts.map(function (s) {
         if (!s.iconImg && !s.iconSvg && !s.iconText && iconMissing[s.id]) return Object.assign({}, s, { iconImg: iconMissing[s.id] });
         if (!/^data:/.test(s.iconImg || '')) return s;
@@ -699,6 +734,8 @@
     regroup();
     save();
     render();
+    renderDdays(true);
+    if (isOpen('#dlgSettings')) renderDdayList();
   }
 
   function newPageName() {
@@ -1066,6 +1103,51 @@
     var d = new Date();
     $('#clockTime').textContent = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
     $('#clockDate').textContent = d.getFullYear() + T('年') + (d.getMonth() + 1) + T('月') + d.getDate() + T('日(') + T('日月火水木金土')[d.getDay()] + ')';
+    renderDdays(false);
+  }
+
+  /* D-day: 近いものから 3 つを時計の横に出す（日付が変わったときと、中身が変わったときだけ作り直す） */
+  var ddayKey = '';
+  function renderDdays(force) {
+    var today = todayYmd();
+    var key = today + JSON.stringify(data.ddays);
+    if (!force && key === ddayKey) return;
+    ddayKey = key;
+    var box = $('#ddays');
+    box.textContent = '';
+    data.ddays.filter(function (x) { return x.date >= today; })
+      .sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; })
+      .slice(0, 3)
+      .forEach(function (x) {
+        var n = daysUntil(x.date);
+        box.appendChild(el('span', { class: 'dday' + (n === 0 ? ' today' : n <= 7 ? ' soon' : ''), title: x.name + ' ' + x.date }, [
+          el('b', { text: n === 0 ? 'D-day' : 'D-' + n }),
+          el('span', { text: x.name })
+        ]));
+      });
+  }
+  // 設定画面の D-day の一覧
+  function renderDdayList() {
+    var ul = $('#ddayList');
+    ul.textContent = '';
+    var today = todayYmd();
+    data.ddays.slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }).forEach(function (x) {
+      var n = daysUntil(x.date);
+      ul.appendChild(el('li', { class: x.date < today ? 'past' : '' }, [
+        el('span', { class: 'dday-n', text: n === 0 ? 'D-day' : n > 0 ? 'D-' + n : 'D+' + (-n) }),
+        el('span', { class: 'dday-name', text: x.name }),
+        el('span', { class: 'muted small', text: x.date }),
+        el('button', { type: 'button', class: 'link small', title: T('削除'), 'aria-label': T('「') + x.name + T('」を削除'), onclick: function () {
+          var snap = snapshot();
+          data.ddays = data.ddays.filter(function (y) { return y.id !== x.id; });
+          save();
+          renderDdays(true);
+          renderDdayList();
+          offerUndo(T('D-day「') + x.name + T('」を削除しました。'), snap);
+        } }, [svgIcon('x')])
+      ]));
+    });
+    if (!data.ddays.length) ul.appendChild(el('li', { class: 'muted small', text: T('まだありません。') }));
   }
 
   /* ===================================================================
@@ -1395,11 +1477,12 @@
   /* ===================================================================
    * 画面: 中央のアイコン一覧
    * =================================================================== */
+  var brokenIds = {};   // 点検で開けなかったショートカット { id: 理由 }（保存はしない）
   function tileEl(s, opts) {
     opts = opts || {};
-    var tip = s.name + '\n' + s.target + (s.uses ? '\n' + T('開いた回数: ') + s.uses : '');
+    var tip = s.name + '\n' + s.target + (s.uses ? '\n' + T('開いた回数: ') + s.uses : '') + (brokenIds[s.id] ? '\n⚠ ' + brokenIds[s.id] : '');
     return el('div', {
-      class: 'tile' + (opts.cls ? ' ' + opts.cls : ''), draggable: opts.noDrag ? 'false' : 'true', dataset: { id: s.id },
+      class: 'tile' + (opts.cls ? ' ' + opts.cls : '') + (brokenIds[s.id] ? ' broken' : ''), draggable: opts.noDrag ? 'false' : 'true', dataset: { id: s.id },
       title: tip, tabindex: '0', role: 'link'
     }, [
       s.hotkey ? el('span', { class: 'hk', text: s.hotkey }) : null,
@@ -2125,9 +2208,37 @@
   /* ===================================================================
    * 検索とキー操作
    * =================================================================== */
+  // 「n 검색어」のように頭文字＋空白で始まるときは、そのエンジンでの Web 検索（絞り込みはしない）
+  function enginePrefix(v) {
+    var m = /^([a-z])\s+(\S.*)$/i.exec(v);
+    if (!m) return null;
+    var k = m[1].toLowerCase();
+    for (var id in ENGINES) if (ENGINES[id].key === k) return { engine: id, q: m[2] };
+    return null;
+  }
+  // 検索欄の文字に合うショートカット
+  function searchHits(q) {
+    q = q.trim().toLowerCase();
+    if (!q || enginePrefix(q)) return [];
+    return data.shortcuts.filter(function (s) { return s.name.toLowerCase().indexOf(q) >= 0 || s.target.toLowerCase().indexOf(q) >= 0; });
+  }
+  function webSearch(engine, q) {
+    var e = ENGINES[engine] || ENGINES.google;
+    openUrl(e.url + encodeURIComponent(q), data.settings.newTab);
+  }
+
   function applySearch() {
-    var q = $('#search').value.trim().toLowerCase();
+    var raw = $('#search').value.trim();
+    var pre = enginePrefix(raw);
+    var q = pre ? '' : raw.toLowerCase();
     document.body.classList.toggle('searching', !!q);
+    var hits = searchHits(raw);
+    var only = hits.length === 1 ? hits[0].id : '';
+    $$('.tile.only-hit').forEach(function (t) { t.classList.remove('only-hit'); });
+    if (only) $$('.tile[data-id="' + only + '"]').forEach(function (t) { t.classList.add('only-hit'); });
+    var tag = $('#searchEngine');
+    tag.textContent = pre ? ENGINES[pre.engine].name : only ? T('Enter で開く') : ENGINES[data.settings.engine].name;
+    tag.classList.toggle('open-hit', !pre && !!only);
     var byId = {};
     data.shortcuts.forEach(function (s) { byId[s.id] = s; });
     function hit(s) { return s && (s.name.toLowerCase().indexOf(q) >= 0 || s.target.toLowerCase().indexOf(q) >= 0); }
@@ -2154,9 +2265,18 @@
         var q = input.value.trim();
         if (!q) return;
         e.preventDefault();
-        var t = normalizeTarget(q);
+        var pre = enginePrefix(q);
+        if (pre) { webSearch(pre.engine, pre.q); return; }
+        // 合うショートカットが 1 つだけなら、それを開く（Shift+Enter なら Web 検索）
+        var hits = searchHits(q);
+        if (hits.length === 1 && !e.shiftKey) { useShortcut(hits[0], false); return; }
+        var t = !e.shiftKey && normalizeTarget(q);
         if (t) openTarget(t, false);
-        else openUrl('https://www.google.com/search?q=' + encodeURIComponent(q), data.settings.newTab);
+        else webSearch(data.settings.engine, q);
+      } else if (e.key === 'ArrowDown') {
+        // 下矢印で、見えている最初のアイコンへ
+        var first = $$('.tile:not(.hidden):not(.add)').filter(function (x) { return x.offsetParent; })[0];
+        if (first) { e.preventDefault(); first.focus(); }
       } else if (e.key === 'Escape') {
         input.value = '';
         applySearch();
@@ -2197,7 +2317,7 @@
   function isOpen(sel) { return !$(sel).classList.contains('hidden'); }
 
   function anyDialogOpen() {
-    return ['#dlgShortcut', '#dlgSettings', '#dlgFolder'].some(isOpen);
+    return ['#dlgShortcut', '#dlgSettings', '#dlgFolder', '#dlgBookmarks', '#dlgCheck'].some(isOpen);
   }
 
   function isTyping(t) {
@@ -2211,6 +2331,8 @@
         var menuOpen = isOpen('#ctxMenu');
         hideContextMenu();
         if (menuOpen) return;
+        if (isOpen('#dlgBookmarks')) { $('#dlgBookmarks').classList.add('hidden'); return; }
+        if (isOpen('#dlgCheck')) { $('#dlgCheck').classList.add('hidden'); return; }
         if (isOpen('#dlgShortcut')) { closeShortcutDialog(); return; }
         if (isOpen('#dlgSettings')) { closeSettings(); return; }
         if (isOpen('#dlgFolder')) { $('#fdName').blur(); closeFolder(); return; }
@@ -2359,6 +2481,7 @@
       iconLibLoading = loadScript('icon-sets.js')
         .then(function () { return loadScript('vendor/bootstrap-icons/bi-data.js'); })
         .then(function () { return loadScript('avatars/index.js').catch(function () { /* キャラクターがなくても動く */ }); })
+        .then(function () { return loadScript('icon-ko.js').catch(function () { /* 韓国語の検索語がなくても動く */ }); })
         .then(function () {
           var bi = window.MYLAUNCHER_BI || {};
           var ja = {};
@@ -2375,7 +2498,15 @@
           });
           var avatars = (window.MYLAUNCHER_AVATARS || []).filter(function (a) { return a && okIconImg(a.file); });
           var apps = (window.MYLAUNCHER_APP_ICONS || []).filter(function (a) { return a && okIconImg(a.file); });
-          iconLib = { sets: sets, emoji: window.MYLAUNCHER_EMOJI || [], avatars: avatars, apps: apps, bi: bi, ja: ja, count: Object.keys(bi).length };
+          // 検索語: 日本語 + 韓国語（icon-ko.js で日本語の言葉ごとに置き換えたもの）
+          var KO = window.MYLAUNCHER_ICON_KO || {};
+          var koOf = function (text) {
+            return text.split(/[\s（）]+/).map(function (w) { return KO[w] || ''; }).filter(Boolean).join(' ');
+          };
+          var kw = {}, ko = {};
+          Object.keys(ja).forEach(function (n) { ko[n] = koOf(ja[n]); kw[n] = (ja[n] + ' ' + ko[n]).toLowerCase(); });
+          avatars.forEach(function (a) { a.ko = koOf(a.name + ' ' + (a.kw || '')); a.koName = koOf(a.name); });
+          iconLib = { sets: sets, emoji: window.MYLAUNCHER_EMOJI || [], avatars: avatars, apps: apps, bi: bi, ja: ja, ko: ko, kw: kw, count: Object.keys(bi).length };
           return iconLib;
         });
       iconLibLoading.catch(function () { iconLibLoading = null; });
@@ -2408,13 +2539,13 @@
     if (q) {
       var words = q.split(/\s+/);
       var hit = function (n) {
-        var hay = n + ' ' + (iconLib.ja[n] || '').toLowerCase();
+        var hay = n + ' ' + (iconLib.kw[n] || '');
         return words.every(function (w) { return hay.indexOf(w) >= 0; });
       };
       names = Object.keys(iconLib.ja).filter(hit)
         .concat(Object.keys(iconLib.bi).filter(function (n) { return !iconLib.ja[n] && hit(n); }));
       var imgHit = function (a) {
-        var hay = (a.name + ' ' + a.kw).toLowerCase();
+        var hay = (a.name + ' ' + a.kw + ' ' + (a.ko || '')).toLowerCase();
         return words.every(function (w) { return hay.indexOf(w) >= 0; });
       };
       charas = iconLib.avatars.filter(imgHit);
@@ -2435,7 +2566,7 @@
     charas.forEach(function (a) {
       box.appendChild(el('button', {
         type: 'button', class: 'cand chara', role: 'option', dataset: { img: a.file },
-        title: a.name, 'aria-label': a.name
+        title: LANG === 'ko' && a.koName ? a.koName : a.name, 'aria-label': LANG === 'ko' && a.koName ? a.koName : a.name
       }, [el('img', { src: a.file, alt: '', draggable: 'false' })]));
     });
     apps.forEach(function (a) {
@@ -2445,7 +2576,7 @@
       }, [el('img', { src: a.file, alt: '', draggable: 'false' })]));
     });
     names.slice(0, PICKER_MAX).forEach(function (n) {
-      var label = iconLib.ja[n] ? iconLib.ja[n].split(' ')[0] : n;
+      var label = LANG === 'ko' && iconLib.ko[n] ? iconLib.ko[n].split(' ')[0] : iconLib.ja[n] ? iconLib.ja[n].split(' ')[0] : n;
       box.appendChild(el('button', {
         type: 'button', class: 'cand', role: 'option', dataset: { bi: n },
         title: label + T('（') + n + T('）'), 'aria-label': label, style: 'background:' + bg
@@ -2467,7 +2598,7 @@
         ? T('絵文字は「文字・絵文字」のアイコンとして使います。')
         : pickerTab === 'chara'
           ? T('キャラクターは背景の色ごと表示されます（下の色は使いません）。')
-          : T('Bootstrap Icons の全 ') + iconLib.count + T(' 種類から検索できます（日本語・英語）。');
+          : T('Bootstrap Icons の全 ') + iconLib.count + T(' 種類から検索できます（日本語・韓国語・英語）。');
     }
     markPickerSelection();
   }
@@ -2616,6 +2747,7 @@
       var s = scById(dlg.id);
       if (!s) { closeShortcutDialog(); return; }
       var pageChanged = s.page !== pageId;
+      if (s.target !== target) delete brokenIds[s.id];
       s.name = name; s.target = target; s.hotkey = hk;
       s.iconText = iconText; s.iconImg = dlg.iconImg; s.iconSvg = dlg.iconSvg; s.color = dlg.color;
       savedId = s.id;
@@ -2770,11 +2902,48 @@
 
   function sortWithDue(a, b) {
     if (a.due !== b.due) return a.due < b.due ? -1 : 1;
-    return sortNoDue(a, b);
-  }
-  function sortNoDue(a, b) {
     if (a.done !== b.done) return a.done ? 1 : -1;
     return b.priority - a.priority || a.created - b.created;
+  }
+  // 締切日なしは、ドラッグで決めた順（order）
+  function sortNoDue(a, b) {
+    if (a.done !== b.done) return a.done ? 1 : -1;
+    return a.order - b.order || a.created - b.created;
+  }
+  function nextOrder(top) {
+    var o = data.tasks.map(function (t) { return t.order; });
+    return top ? Math.min.apply(null, o.concat([0])) - 1 : Math.max.apply(null, o.concat([-1])) + 1;
+  }
+  // 締切日なしのタスク id を、target の前（after なら後ろ）へ動かして番号を付け直す
+  function moveTask(id, targetId, after) {
+    var list = data.tasks.filter(function (t) { return !t.due; }).sort(sortNoDue);
+    var moving = list.filter(function (t) { return t.id === id; })[0];
+    if (!moving || id === targetId) return;
+    list = list.filter(function (t) { return t.id !== id; });
+    var i = list.findIndex(function (t) { return t.id === targetId; });
+    if (i < 0) return;
+    list.splice(after ? i + 1 : i, 0, moving);
+    list.forEach(function (t, n) { t.order = n; });
+    commit();
+  }
+  // 締切を先に延ばす: 今日 / 明日 / 来週の月曜 / 1 週間後（締切日から。過ぎていたら今日から）
+  function postponeMenu(t, x, y) {
+    var today = new Date(); today.setHours(0, 0, 0, 0);
+    function plus(base, n) { var d = new Date(base); d.setDate(d.getDate() + n); return ymd(d); }
+    var base = t.due && t.due > todayYmd() ? new Date(t.due + 'T00:00:00') : today;
+    var monday = plus(today, ((8 - today.getDay()) % 7) || 7);
+    function set(v) {
+      var snap = snapshot();
+      t.due = v;
+      commit();
+      offerUndo(T('「') + t.text + T('」の締切を ') + v + T(' にしました。'), snap);
+    }
+    openMenu(x, y, function (mm) {
+      if (t.due && t.due < todayYmd()) mm.item('calendar', T('今日'), function () { set(todayYmd()); });
+      mm.item('calendar', T('明日'), function () { set(plus(today, 1)); });
+      mm.item('calendar', T('来週の月曜'), function () { set(monday); });
+      mm.item('calendar', T('1 週間後') + '（' + plus(base, 7) + '）', function () { set(plus(base, 7)); });
+    });
   }
 
   function renderTasks() {
@@ -2808,8 +2977,11 @@
     var info = dueInfo(t);
     var memoOpen = !!openMemos[t.id];
     // 操作のボタン（ふだんは隠し、行にマウスを乗せたとき・キーボードで入ったときに右上に出す）
+    var movable = !t.due && !t.done;
     var acts = el('div', { class: 'acts' }, [
+      movable ? taskActBtn('act-grip', 'grip', T('ドラッグで並べ替え（Alt+↑↓ でも動かせます）')) : null,
       taskActBtn('act-due', 'alarm', t.due ? T('締切日を変更') : T('締切日を設定')),
+      t.done ? null : taskActBtn('act-later', 'postpone', T('締切を延ばす')),
       t.due ? taskActBtn('act-cal', 'calendar', T('カレンダー')) : null,
       taskActBtn('act-memo', 'note', t.memo ? T('メモあり') : T('メモ')),
       t.done ? null : el('label', { class: 'tact rep-btn', title: T('繰り返し') }, [
@@ -2903,8 +3075,10 @@
         priority: clampInt($('#taskPriority').value, 0, 2, 1),
         created: Date.now(),
         memo: $('#taskMemo').value.slice(0, 5000),
-        repeat: REPEATS.indexOf($('#taskRepeat').value) > 0 ? $('#taskRepeat').value : ''
+        repeat: REPEATS.indexOf($('#taskRepeat').value) > 0 ? $('#taskRepeat').value : '',
+        order: 0
       };
+      t.order = nextOrder(t.priority === 2);
       if (t.repeat && !t.due) t.due = todayYmd();   // 繰り返しは締切日から数える
       data.tasks.push(t);
       if (t.due && data.settings.gcal) window.open(gcalUrl(t), '_blank', 'noopener');
@@ -2993,6 +3167,9 @@
         commit();
       } else if (e.target.closest('.act-due')) {
         pickDate(e.target, t.due, function (v) { t.due = v; commit(); });
+      } else if (e.target.closest('.act-later')) {
+        var r = e.target.closest('.act-later').getBoundingClientRect();
+        postponeMenu(t, r.left, r.bottom + 4);
       } else if (e.target.closest('.act-cal')) {
         window.open(gcalUrl(t), '_blank', 'noopener');
       } else if (e.target.closest('.act-memo')) {
@@ -3007,6 +3184,60 @@
         renderTasks();
       }
     });
+    var dragTask = null;
+    function clearDrop() { $$('.task.drop-before, .task.drop-after', list).forEach(function (r) { r.classList.remove('drop-before', 'drop-after'); }); }
+    list.addEventListener('pointerdown', function (e) {
+      var g = e.target.closest('.act-grip');
+      if (g) g.closest('.task').draggable = true;
+    });
+    list.addEventListener('dragstart', function (e) {
+      var row = e.target.closest && e.target.closest('.task');
+      if (!row || !row.draggable) return;
+      dragTask = row.dataset.id;
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', 'task');
+      row.classList.add('dragging');
+    });
+    list.addEventListener('dragover', function (e) {
+      if (!dragTask) return;
+      var row = e.target.closest('.task');
+      var t = row && taskById(row.dataset.id);
+      if (!t || t.due || t.done || row.dataset.id === dragTask) return;
+      e.preventDefault();
+      var r = row.getBoundingClientRect();
+      var after = e.clientY > r.top + r.height / 2;
+      clearDrop();
+      row.classList.add(after ? 'drop-after' : 'drop-before');
+    });
+    list.addEventListener('drop', function (e) {
+      if (!dragTask) return;
+      e.preventDefault();
+      var row = $('.task.drop-before, .task.drop-after', list);
+      var id = dragTask;
+      dragTask = null;
+      if (row) moveTask(id, row.dataset.id, row.classList.contains('drop-after'));
+      clearDrop();
+    });
+    list.addEventListener('dragend', function () {
+      dragTask = null;
+      clearDrop();
+      $$('.task[draggable]', list).forEach(function (r) { r.draggable = false; r.classList.remove('dragging'); });
+    });
+    // キーボードでも: つまみで Alt+↑↓
+    list.addEventListener('keydown', function (e) {
+      if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || !e.target.closest('.act-grip')) return;
+      var row = e.target.closest('.task');
+      var rows = $$('.task', list).filter(function (r) { var x = taskById(r.dataset.id); return x && !x.due && !x.done; });
+      var i = rows.indexOf(row);
+      var j = i + (e.key === 'ArrowUp' ? -1 : 1);
+      e.preventDefault();
+      if (i < 0 || j < 0 || j >= rows.length) return;
+      var id = row.dataset.id;
+      moveTask(id, rows[j].dataset.id, e.key === 'ArrowDown');
+      var g = $('.task[data-id="' + id + '"] .act-grip');
+      if (g) g.focus();
+    });
+
     // メモはその場で自動保存（開いている状態は保存しない）
     list.addEventListener('input', function (e) {
       if (e.target.tagName !== 'TEXTAREA') return;
@@ -3082,6 +3313,10 @@
     $('#helperStatus').textContent = TOKEN
       ? T('補助スクリプト導入済み。オフにするとブラウザ内で開きます。')
       : T('補助スクリプト未導入。ローカルのファイルはブラウザ内で開きます（helper/install.ps1 を実行すると、エクスプローラーや既定のアプリで開けます）。');
+    $('#setEngine').value = st.engine;
+    $('#setAutoBackup').value = st.autoBackup;
+    autoBackupStatus();
+    renderDdayList();
     renderBgScope();
     renderBgPresets();
     $('#dlgSettings').classList.remove('hidden');
@@ -3223,19 +3458,270 @@
   }
 
   // アイコンの画像はいつも中に入る。背景の画像は「背景の画像も含める」がオンのとき bgImages に入れる
-  function exportData() {
-    var withBg = $('#setExportBg').checked;
-    (withBg ? bgGetAll().catch(function () { return {}; }) : Promise.resolve({})).then(function (imgs) {
+  // バックアップの JSON を作る（{ blob, bgCount }）
+  function buildBackup(withBg) {
+    return (withBg ? bgGetAll().catch(function () { return {}; }) : Promise.resolve({})).then(function (imgs) {
       var obj = JSON.parse(JSON.stringify(data));
       var n = Object.keys(imgs).length;
       if (n) obj.bgImages = imgs;
-      var blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
-      var a = el('a', { href: URL.createObjectURL(blob), download: 'mylauncher-backup-' + todayYmd().replace(/-/g, '') + '.json' });
+      return { blob: new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' }), bgCount: n };
+    });
+  }
+  function backupName() { return 'mylauncher-backup-' + todayYmd().replace(/-/g, '') + '.json'; }
+
+  function exportData() {
+    buildBackup($('#setExportBg').checked).then(function (b) {
+      var a = el('a', { href: URL.createObjectURL(b.blob), download: backupName() });
       document.body.appendChild(a);
       a.click();
       setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-      if (n) toast(T('背景の画像 ') + n + T(' 枚も含めて保存しました。'));
+      if (b.bgCount) toast(T('背景の画像 ') + b.bgCount + T(' 枚も含めて保存しました。'));
     });
+  }
+
+  /* ===================================================================
+   * 自動バックアップ（ダウンロード フォルダーの MyLauncher-backup に、新しい 5 個を残す）
+   * =================================================================== */
+  var BACKUP_KEEP = 5;
+  function hasApi(name) { return !!(window.chrome && chrome.permissions && chrome[name] !== undefined); }
+  // 追加の権限（downloads / bookmarks）。request はボタンを押したときなど、利用者の操作の中で呼ぶ
+  function askPermission(perm) {
+    if (!(window.chrome && chrome.permissions)) return Promise.resolve(false);
+    return new Promise(function (resolve) {
+      chrome.permissions.request({ permissions: [perm] }, function (ok) { resolve(!chrome.runtime.lastError && !!ok); });
+    });
+  }
+  function havePermission(perm) {
+    if (!(window.chrome && chrome.permissions)) return Promise.resolve(false);
+    return new Promise(function (resolve) {
+      chrome.permissions.contains({ permissions: [perm] }, function (ok) { resolve(!chrome.runtime.lastError && !!ok); });
+    });
+  }
+  function backupDue() {
+    var st = data.settings;
+    if (st.autoBackup === 'off') return false;
+    if (!st.backupLast) return true;
+    if (st.autoBackup === 'daily') return ymd(new Date(st.backupLast)) !== todayYmd();
+    return Date.now() - st.backupLast >= 7 * 86400000 - 3600000;
+  }
+  function runAutoBackup() {
+    if (!window.chrome || !chrome.downloads) return Promise.resolve(false);
+    var st = data.settings;
+    st.backupLast = Date.now();   // ほかのタブと二重に保存しないよう、先に印を付ける
+    save();
+    return buildBackup(false).then(function (b) {
+      var url = URL.createObjectURL(b.blob);
+      return new Promise(function (resolve) {
+        chrome.downloads.download({ url: url, filename: 'MyLauncher-backup/' + backupName(), saveAs: false, conflictAction: 'overwrite' }, function (id) {
+          setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+          if (chrome.runtime.lastError || !id) { resolve(false); return; }
+          st.backupIds = st.backupIds.filter(function (x) { return x !== id; }).concat([id]);
+          // 古いものを消す（ファイルとダウンロードの履歴）
+          while (st.backupIds.length > BACKUP_KEEP) {
+            var old = st.backupIds.shift();
+            chrome.downloads.removeFile(old, function () { void chrome.runtime.lastError; });
+            chrome.downloads.erase({ id: old }, function () { void chrome.runtime.lastError; });
+          }
+          save();
+          resolve(true);
+        });
+      });
+    }).catch(function () { return false; });
+  }
+  function maybeAutoBackup() {
+    if (!backupDue()) return;
+    havePermission('downloads').then(function (ok) { if (ok && backupDue()) runAutoBackup(); });
+  }
+  function autoBackupStatus() {
+    var st = data.settings;
+    var msg = T('ダウンロード フォルダーの「MyLauncher-backup」に、新しいものから 5 個を残します（背景の画像は含みません）。');
+    if (st.backupLast) {
+      var d = new Date(st.backupLast);
+      msg += T('最後の保存: ') + ymd(d) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+    }
+    $('#autoBackupStatus').textContent = msg;
+  }
+
+  /* ===================================================================
+   * ブラウザのブックマークの取り込み
+   * =================================================================== */
+  var bmFolders = [];   // { node, depth, urls[] }
+  function bookmarkUrl(u) {
+    var t = /^(https?|file):/i.test(u || '') ? normalizeTarget(u) : null;
+    return t && !/^mailto:/i.test(t) ? t : null;
+  }
+  function openBookmarks() {
+    askPermission('bookmarks').then(function (ok) {
+      if (!ok || !chrome.bookmarks) { toast(T('ブックマークを読む許可がないため、取り込めません。')); return; }
+      chrome.bookmarks.getTree(function (tree) {
+        bmFolders = [];
+        (function walk(nodes, depth) {
+          nodes.forEach(function (n) {
+            if (n.url) return;
+            var urls = (n.children || []).filter(function (c) { return c.url && bookmarkUrl(c.url); });
+            if (depth >= 0) bmFolders.push({ node: n, depth: depth, urls: urls });
+            walk(n.children || [], depth + 1);
+          });
+        })(tree, -1);
+        renderBookmarkList();
+        $('#dlgBookmarks').classList.remove('hidden');
+        var first = $('#bmList input:not(:disabled)');
+        if (first) first.focus();
+      });
+    });
+  }
+  function renderBookmarkList() {
+    var ul = $('#bmList');
+    ul.textContent = '';
+    bmFolders.forEach(function (f, i) {
+      var cb = el('input', { type: 'checkbox', dataset: { i: String(i) } });
+      cb.disabled = !f.urls.length;
+      ul.appendChild(el('li', { style: 'padding-left:' + (f.depth * 18) + 'px' }, [
+        el('label', { class: 'check' + (f.urls.length ? '' : ' muted') }, [
+          cb, svgIcon('folder'), el('span', { text: f.node.title || T('（名前なし）') }), el('span', { class: 'muted small', text: ' ' + f.urls.length })
+        ])
+      ]));
+    });
+    updateBookmarkCount();
+  }
+  function updateBookmarkCount() {
+    var n = 0;
+    $$('#bmList input:checked').forEach(function (cb) { n += bmFolders[+cb.dataset.i].urls.length; });
+    $('#bmCount').textContent = n ? n + T(' 件を選択') : '';
+    $('#btnBmImport').disabled = !n;
+  }
+  function importBookmarks() {
+    var mode = $('#bmMode').value;
+    var picked = $$('#bmList input:checked').map(function (cb) { return bmFolders[+cb.dataset.i]; });
+    var added = 0, skipped = 0;
+    var basePage = activePageId() || (data.pages[0] && data.pages[0].id);
+    picked.forEach(function (f) {
+      var name = (f.node.title || T('ブックマーク')).slice(0, 60);
+      var pageId = basePage, folderId = '';
+      var list = [];
+      f.urls.forEach(function (c) {
+        var t = bookmarkUrl(c.url);
+        if (!t || targetExists(t) || list.some(function (x) { return sameTarget(x.target, t); })) { skipped++; return; }
+        var sc = newShortcut(t, '');
+        if (c.title) sc.name = c.title.slice(0, 100);
+        list.push(sc);
+      });
+      if (!list.length) return;
+      if (mode === 'page') {
+        pageId = uid();
+        data.pages.push({ id: pageId, name: name });
+      } else if (list.length > 1) {
+        folderId = uid();
+        data.folders.push({ id: folderId, name: name });
+      }
+      list.forEach(function (sc) { sc.page = pageId; sc.folder = folderId; data.shortcuts.push(sc); added++; });
+    });
+    $('#dlgBookmarks').classList.add('hidden');
+    if (added) commit();
+    toast(T('ブックマーク ') + added + T(' 件を取り込みました。') + (skipped ? T('登録済みなどの ') + skipped + T(' 件は飛ばしました。') : ''), 6000);
+  }
+
+  /* ===================================================================
+   * 開けないショートカットの点検
+   * =================================================================== */
+  var checking = false;
+  // Web: 404 / 410 か、つながらないときだけ「開けない」とする（ログインが必要な 401 / 403 などは問題なしとみなす）
+  function checkUrl(url) {
+    return fetchWithTimeout(url, 10000).then(function (res) {
+      try { if (res.body) res.body.cancel(); } catch (e) { /* 中身は要らない */ }
+      if (res.status === 404 || res.status === 410) return { bad: true, why: T('ページがありません（') + res.status + T('）') };
+      return { bad: false };
+    }, function (err) {
+      if (err && err.name === 'AbortError') return { bad: false, unknown: true };
+      return { bad: true, why: T('つながりません（アドレスが無いか、サーバーが止まっています）') };
+    });
+  }
+  function checkLocal(list) {
+    // 補助スクリプトに 20 個ずつ確かめてもらう
+    var out = {};
+    var chunks = [];
+    for (var i = 0; i < list.length; i += 20) chunks.push(list.slice(i, i + 20));
+    return chunks.reduce(function (p, chunk) {
+      return p.then(function () {
+        return callHelper('exists', { paths: chunk.map(function (s) { return s.target; }) }, 60000).then(function (r) {
+          chunk.forEach(function (s, k) { if (r.paths[k] === '0') out[s.id] = T('ファイル・フォルダーが見つかりません'); });
+        });
+      });
+    }, Promise.resolve()).then(function () { return out; });
+  }
+  function checkLinks() {
+    if (checking) return;
+    checking = true;
+    var btn = $('#btnCheckLinks');
+    btn.disabled = true;
+    var status = $('#checkStatus');
+    var web = data.shortcuts.filter(function (s) { return /^https?:/i.test(s.target); });
+    var local = data.shortcuts.filter(function (s) { return isLocal(s.target); });
+    var broken = {};
+    var done = 0, unknown = 0;
+    function progress() { status.textContent = T('確認中… ') + done + ' / ' + web.length; }
+    progress();
+    var queue = web.slice();
+    function worker() {
+      var s = queue.shift();
+      if (!s) return Promise.resolve();
+      return checkUrl(s.target).then(function (r) {
+        if (r.bad) broken[s.id] = r.why;
+        if (r.unknown) unknown++;
+        done++;
+        progress();
+        return worker();
+      });
+    }
+    var workers = [];
+    for (var w = 0; w < 6; w++) workers.push(worker());
+    var localNote = '';
+    Promise.all(workers).then(function () {
+      if (!local.length) return;
+      if (!TOKEN || !data.settings.useHelper) { localNote = T('ローカルのパスは、補助スクリプトがないため確かめていません。'); return; }
+      status.textContent = T('ローカルのパスを確認中…');
+      return checkLocal(local).then(function (out) { Object.assign(broken, out); }, function (err) { localNote = helperErrorMessage(err); });
+    }).then(function () {
+      brokenIds = broken;
+      renderPages();
+      var n = Object.keys(broken).length;
+      status.textContent = (n ? T('開けないショートカットが ') + n + T(' 件あります。') : T('開けないショートカットはありませんでした。')) +
+        (unknown ? T('（応答がなく確かめられなかったもの ') + unknown + T(' 件）') : '') + (localNote ? ' ' + localNote : '');
+      if (n) showCheckResult();
+    }).finally(function () { checking = false; btn.disabled = false; });
+  }
+  function showCheckResult() {
+    var ul = $('#ckList');
+    ul.textContent = '';
+    var ids = Object.keys(brokenIds);
+    ids.forEach(function (id) {
+      var s = data.shortcuts.filter(function (x) { return x.id === id; })[0];
+      if (!s) return;
+      var li = el('li', {}, [
+        el('div', { class: 'ck-main' }, [
+          el('div', { class: 'ck-name', text: s.name }),
+          el('div', { class: 'muted small ck-target', text: s.target }),
+          el('div', { class: 'small ck-why', text: brokenIds[id] })
+        ]),
+        iconBtn('btn small', 'pencil', T('編集'), { onclick: function () {
+          $('#dlgCheck').classList.add('hidden');
+          closeSettings();
+          openShortcutDialog(s, s.page);
+        } }),
+        iconBtn('btn small danger', 'trash', T('削除'), { onclick: function () {
+          var snap = snapshot();
+          data.shortcuts = data.shortcuts.filter(function (x) { return x.id !== s.id; });
+          delete brokenIds[s.id];
+          commit();
+          li.remove();
+          offerUndo(T('「') + s.name + T('」を削除しました。'), snap);
+          if (!$('#ckList li')) $('#dlgCheck').classList.add('hidden');
+        } })
+      ]);
+      ul.appendChild(li);
+    });
+    $('#ckNote').textContent = T('Web のページは、一時的に止まっているだけのこともあります。');
+    $('#dlgCheck').classList.remove('hidden');
   }
 
   // バックアップの背景画像を IndexedDB に戻す
@@ -3286,6 +3772,7 @@
       incoming.tasks.forEach(function (t) {
         if (data.tasks.some(function (x) { return x.text === t.text && x.due === t.due; })) return;
         t.id = uid();
+        t.order = nextOrder(false);
         data.tasks.push(t);
         tAdded++;
       });
@@ -3410,6 +3897,36 @@
       save();
     });
 
+    // Web 検索のエンジン
+    var eng = $('#setEngine');
+    Object.keys(ENGINES).forEach(function (k) { eng.appendChild(el('option', { value: k, text: ENGINES[k].name + ' (' + ENGINES[k].key + ')' })); });
+    eng.addEventListener('change', function () {
+      data.settings.engine = ENGINES[this.value] ? this.value : 'google';
+      save();
+      applySearch();
+    });
+
+    // D-day の追加
+    jq('#ddayDate').datepicker(dpOptions);
+    function addDday() {
+      var name = $('#ddayName').value.trim().slice(0, 30);
+      var date = $('#ddayDate').value;
+      if (!name) { $('#ddayName').focus(); return; }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { jq('#ddayDate').datepicker('show'); return; }
+      if (data.ddays.length >= 20) { toast(T('D-day は 20 個までです。')); return; }
+      data.ddays.push({ id: uid(), name: name, date: date });
+      save();
+      $('#ddayName').value = '';
+      jq('#ddayDate').datepicker('clearDates');
+      $('#ddayDate').value = '';
+      renderDdays(true);
+      renderDdayList();
+    }
+    $('#btnDdayAdd').addEventListener('click', addDday);
+    $('#ddayName').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addDday(); }
+    });
+
     // 締切の通知
     var hourSel = $('#setNotifyHour');
     for (var hr = 5; hr <= 22; hr++) hourSel.appendChild(el('option', { value: String(hr), text: hr + T(':00 ごろ') }));
@@ -3450,6 +3967,29 @@
     });
 
     $('#btnExport').addEventListener('click', exportData);
+    $('#setAutoBackup').addEventListener('change', function () {
+      var v = this.value;
+      var sel = this;
+      if (v === 'off') { data.settings.autoBackup = 'off'; save(); autoBackupStatus(); return; }
+      askPermission('downloads').then(function (ok) {
+        if (!ok) {
+          sel.value = data.settings.autoBackup;
+          toast(T('ダウンロードの許可がないため、自動バックアップは使えません。'));
+          return;
+        }
+        data.settings.autoBackup = v;
+        save();
+        // 初めてのときは、すぐに 1 回保存する
+        if (backupDue()) runAutoBackup().then(function (done) { if (done) toast(T('バックアップを保存しました。')); autoBackupStatus(); });
+        else autoBackupStatus();
+      });
+    });
+    $('#btnBookmarks').addEventListener('click', openBookmarks);
+    $('#bmList').addEventListener('change', updateBookmarkCount);
+    $('#btnBmCancel').addEventListener('click', function () { $('#dlgBookmarks').classList.add('hidden'); });
+    $('#btnBmImport').addEventListener('click', importBookmarks);
+    $('#btnCheckLinks').addEventListener('click', checkLinks);
+    $('#btnCkClose').addEventListener('click', function () { $('#dlgCheck').classList.add('hidden'); });
     $('#btnImport').addEventListener('click', function () { $('#importFile').click(); });
     $('#importFile').addEventListener('change', function () {
       var f = this.files && this.files[0];
@@ -3497,6 +4037,7 @@
     window.addEventListener('focus', refreshQuick);
     tickClock();
     setInterval(tickClock, 1000);
+    setTimeout(maybeAutoBackup, 4000);   // 自動バックアップ（間隔が来ていれば）
 
     // 日付が変わったら締切の表示を合わせる
     var lastDay = todayYmd();

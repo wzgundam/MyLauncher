@@ -135,6 +135,22 @@ switch ($action) {
         Write-Result $id $found
     }
 
+    'exists' {
+        # Check whether local paths still exist. Answer per path: '1' found, '0' missing, '' not checked.
+        $req = $decoded | ConvertFrom-Json
+        $id = [string]$req.id
+        if ($id -notmatch '^[A-Za-z0-9]{1,40}$') { exit 1 }
+        $out = @()
+        foreach ($p in @($req.paths | Select-Object -First 40 | ForEach-Object { [string]$_ })) {
+            $r = ''
+            if (Test-LocalPath $p) {
+                try { if (Test-Path -LiteralPath $p) { $r = '1' } else { $r = '0' } } catch { $r = '' }
+            }
+            $out += ,$r
+        }
+        Write-Result $id $out
+    }
+
     'icon' {
         # Extract the icon of an app (.exe / .lnk / .ico / .dll) or the associated icon of a file, as a 96px PNG data URL.
         $req = $decoded | ConvertFrom-Json
