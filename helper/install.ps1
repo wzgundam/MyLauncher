@@ -2,6 +2,9 @@
 # Registers the mylauncher:// protocol for the current user only (no admin rights needed).
 # ASCII only (Windows PowerShell 5.1 reads BOM-less files as Shift_JIS). Japanese text is built from char codes.
 
+# -Quiet: no messages and no Enter prompt (used by setup.ps1)
+param([switch]$Quiet)
+
 $ErrorActionPreference = 'Stop'
 
 function J([int[]]$codes) { -join ($codes | ForEach-Object { [char]$_ }) }
@@ -28,8 +31,14 @@ try {
     $utf8 = New-Object Text.UTF8Encoding $false
     [IO.File]::WriteAllText((Join-Path $appDir 'helper-token.js'), "window.LAUNCHER_HELPER_TOKEN = `"$token`";`r`n", $utf8)
 
-    # 3) remember the app folder
-    [IO.File]::WriteAllText((Join-Path $base 'appdir.txt'), $appDir, $utf8)
+    # 3) remember the app folder (one per line; folders that no longer exist are dropped)
+    $dirFile = Join-Path $base 'appdir.txt'
+    $dirs = @()
+    if (Test-Path -LiteralPath $dirFile) {
+        $dirs = @([IO.File]::ReadAllLines($dirFile) | ForEach-Object { $_.Trim() } | Where-Object { $_ -and ($_ -ne $appDir) -and (Test-Path -LiteralPath $_ -PathType Container) })
+    }
+    $dirs = @($appDir) + $dirs
+    [IO.File]::WriteAllText($dirFile, (($dirs -join "`r`n") + "`r`n"), $utf8)
 
     # 4) register the protocol
     $key = 'HKCU:\Software\Classes\mylauncher'
@@ -41,6 +50,7 @@ try {
     $cmd = 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $handler + '" "%1"'
     Set-ItemProperty -Path "$key\shell\open\command" -Name '(default)' -Value $cmd
 
+    if ($Quiet) { exit 0 }
     Write-Host ''
     Write-Host (J 0x88DC,0x52A9,0x30B9,0x30AF,0x30EA,0x30D7,0x30C8,0x3092,0x767B,0x9332,0x3057,0x307E,0x3057,0x305F,0x3002)
     Write-Host ('  ' + $base)
@@ -49,6 +59,7 @@ try {
     Write-Host (J 0x300C,0x2699,0x0020,0x8A2D,0x5B9A,0x300D,0x306E,0x300C,0x30ED,0x30FC,0x30AB,0x30EB,0x30D1,0x30B9,0x300D,0x306B,0x30C1,0x30A7,0x30C3,0x30AF,0x3092,0x5165,0x308C,0x3066,0x304F,0x3060,0x3055,0x3044,0x3002)
     Write-Host (J 0x521D,0x3081,0x3066,0x958B,0x304F,0x3068,0x304D,0x306B,0x30D6,0x30E9,0x30A6,0x30B6,0x30FC,0x304C,0x78BA,0x8A8D,0x3092,0x51FA,0x3057,0x305F,0x3089,0x3001,0x300C,0x5E38,0x306B,0x8A31,0x53EF,0x300D,0x306B,0x3057,0x3066,0x958B,0x3044,0x3066,0x304F,0x3060,0x3055,0x3044,0x3002)
 } catch {
+    if ($Quiet) { Write-Error $_.Exception.Message; exit 1 }
     Write-Host ''
     Write-Host (J 0x767B,0x9332,0x3067,0x304D,0x307E,0x305B,0x3093,0x3067,0x3057,0x305F,0x003A) -ForegroundColor Red
     Write-Host $_.Exception.Message -ForegroundColor Red

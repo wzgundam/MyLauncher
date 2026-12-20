@@ -4,3 +4,5 @@ helper-token.js
 helper-result.js
 # 自分の PC のパス（ユーザー名）が入っているので git に入れない
 vscode-import.json
+# 配る用のインストールパッケージ（tools/build-installer.js が作る）
+dist/

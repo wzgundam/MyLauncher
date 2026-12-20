@@ -10,7 +10,8 @@ function J([int[]]$codes) { -join ($codes | ForEach-Object { [char]$_ }) }
 $base = Join-Path $env:LOCALAPPDATA 'MyLauncher'
 try {
     $token  = ([IO.File]::ReadAllText((Join-Path $base 'token.txt'))).Trim()
-    $appDir = ([IO.File]::ReadAllText((Join-Path $base 'appdir.txt'))).Trim()
+    # one app folder per line (the working copy and the installed copy can both use the helper)
+    $appDirs = @([IO.File]::ReadAllLines((Join-Path $base 'appdir.txt')) | ForEach-Object { $_.Trim() } | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Container) })
 } catch { exit 1 }
 
 if (-not $Uri) { exit 1 }
@@ -36,7 +37,9 @@ function Write-Result([string]$id, [string[]]$paths) {
     $items = @($paths | ForEach-Object { '"' + (ConvertTo-B64 $_) + '"' })
     $json = '{"id":"' + $id + '","ok":true,"paths":[' + ($items -join ',') + ']}'
     $text = 'window.LAUNCHER_HELPER_RESULT = ' + $json + ';'
-    [IO.File]::WriteAllText((Join-Path $appDir 'helper-result.js'), $text, (New-Object Text.UTF8Encoding $false))
+    foreach ($d in $appDirs) {
+        try { [IO.File]::WriteAllText((Join-Path $d 'helper-result.js'), $text, (New-Object Text.UTF8Encoding $false)) } catch { }
+    }
 }
 function Test-LocalPath([string]$p) {
     # WebDAV (\\host@SSL\..., \\host@8080\..., DavWWWRoot) goes out over HTTP to the internet: refuse it
