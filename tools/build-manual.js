@@ -169,8 +169,12 @@ figcaption{font-size:13px;color:var(--soft);margin-top:6px}
 @media print{nav,.top{display:none}.wrap{display:block;padding:0}main{border:0;padding:0}h2{break-before:page}figure img{box-shadow:none}}
 `;
 
+// 拡張機能の中で開くと、ページの中に書いたスクリプトは CSP で止められるので、manual.js も別に書き出して読み込む。
+// ファイル 1 つだけで配ったときは、中に書いたほうが動く（二重に動かないよう印を付ける）。
 const SCRIPT = `
 (function(){
+  if (window.__manualReady) return;
+  window.__manualReady = true;
   var links=[].slice.call(document.querySelectorAll('nav a'));
   var heads=links.map(function(a){return document.getElementById(decodeURIComponent(a.hash.slice(1)));});
   function mark(){var y=window.scrollY+80,cur=0;heads.forEach(function(h,i){if(h&&h.offsetTop<=y)cur=i;});links.forEach(function(a,i){a.classList.toggle('active',i===cur);});}
@@ -183,11 +187,13 @@ const SCRIPT = `
 })();
 `;
 
+fs.writeFileSync(path.join(DIR, 'manual.js'), '/* tools/build-manual.js が作る（説明書の目次の強調と、画像の拡大） */' + SCRIPT);
+
 BOOKS.forEach(book => {
   const md = fs.readFileSync(path.join(DIR, book.md), 'utf8');
   const r = convert(md, book);
   const nav = r.toc.map(t => '<a href="#' + esc(t.id) + '">' + inline(t.text) + '</a>').join('\n');
-  const html = '<!DOCTYPE html>\n<html lang="' + book.lang + '">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>' + esc(r.title) + '</title>\n<style>' + CSS + '</style>\n</head>\n<body id="top">\n<div class="wrap">\n<nav aria-label="' + book.tocLabel + '"><div class="nav-title">' + book.tocLabel + '</div>\n' + nav + '\n</nav>\n<main>\n' + r.body + '\n</main>\n</div>\n<a class="top" href="#top">↑ ' + book.top + '</a>\n<script>' + SCRIPT + '</script>\n</body>\n</html>\n';
+  const html = '<!DOCTYPE html>\n<html lang="' + book.lang + '">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>' + esc(r.title) + '</title>\n<style>' + CSS + '</style>\n</head>\n<body id="top">\n<div class="wrap">\n<nav aria-label="' + book.tocLabel + '"><div class="nav-title">' + book.tocLabel + '</div>\n' + nav + '\n</nav>\n<main>\n' + r.body + '\n</main>\n</div>\n<a class="top" href="#top">↑ ' + book.top + '</a>\n<script>' + SCRIPT + '</script>\n<script src="manual.js"></script>\n</body>\n</html>\n';
   const out = path.join(DIR, book.md.replace(/\.md$/, '.html'));
   fs.writeFileSync(out, html);
   // 本文のリンク先の見出しがあるか確かめる

@@ -172,6 +172,8 @@ figcaption{font-size:13px;color:var(--soft);margin-top:6px}
 <a class="top" href="#top">↑ 맨 위로</a>
 <script>
 (function(){
+  if (window.__manualReady) return;
+  window.__manualReady = true;
   var links=[].slice.call(document.querySelectorAll('nav a'));
   var heads=links.map(function(a){return document.getElementById(decodeURIComponent(a.hash.slice(1)));});
   function mark(){var y=window.scrollY+80,cur=0;heads.forEach(function(h,i){if(h&&h.offsetTop<=y)cur=i;});links.forEach(function(a,i){a.classList.toggle('active',i===cur);});}
@@ -183,5 +185,6 @@ figcaption{font-size:13px;color:var(--soft);margin-top:6px}
   document.addEventListener('keydown',function(e){if(e.key==='Escape'){var z=document.querySelector('.zoom');if(z)z.remove();}});
 })();
 </script>
+<script src="manual.js"></script>
 </body>
 </html>

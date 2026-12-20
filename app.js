@@ -3832,6 +3832,11 @@
   function setupSettings() {
     $('#btnSettings').addEventListener('click', openSettings);
     $('#btnSettingsClose').addEventListener('click', closeSettings);
+    // 説明書（画面の言語に合わせる。新しいタブで開く）
+    $('#btnManual').addEventListener('click', function () {
+      var file = LANG === 'ko' ? '마이런처 사용설명서.html' : 'マイランチャー取扱説明書.html';
+      window.open(encodeURI('사용설명서/' + file), '_blank');
+    });
     var tabBar = $('.set-tabs');
     tabBar.addEventListener('click', function (e) {
       var b = e.target.closest('.set-tab');
