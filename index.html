@@ -19,7 +19,7 @@
 
   <div class="layout">
     <nav class="pagenav panel" id="pageNav">
-      <div class="nav-hint">ページ（ドラッグで順番を変更・鉛筆のボタンで名前を変更）</div>
+      <div class="nav-hint" title="ドラッグで順番を変更・鉛筆のボタンで名前を変更">ページ</div>
       <ul id="pageList"></ul>
       <button type="button" class="link" id="btnAddPage"><span class="i" data-icon="plus" aria-hidden="true"></span>ページ追加</button>
     </nav>
@@ -146,96 +146,112 @@
 
 <!-- 設定 -->
 <div class="overlay hidden" id="dlgSettings">
-  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+  <div class="dialog settings-dialog" role="dialog" aria-modal="true" aria-labelledby="setTitle">
     <h3 id="setTitle">設定</h3>
-    <div class="row gap">
-      <span class="small">言語 / 언어</span>
-      <select id="setLang" aria-label="言語 / 언어">
-        <option value="ja">日本語</option>
-        <option value="ko">한국어</option>
-      </select>
+    <div class="set-tabs" role="tablist" aria-label="設定の分類">
+      <button type="button" class="set-tab active" role="tab" aria-selected="true" data-tab="general" id="tab-general" aria-controls="pane-general">一般</button>
+      <button type="button" class="set-tab" role="tab" aria-selected="false" data-tab="bg" id="tab-bg" aria-controls="pane-bg">背景</button>
+      <button type="button" class="set-tab" role="tab" aria-selected="false" data-tab="view" id="tab-view" aria-controls="pane-view">表示</button>
+      <button type="button" class="set-tab" role="tab" aria-selected="false" data-tab="notify" id="tab-notify" aria-controls="pane-notify">通知</button>
+      <button type="button" class="set-tab" role="tab" aria-selected="false" data-tab="backup" id="tab-backup" aria-controls="pane-backup">バックアップ</button>
     </div>
-    <label class="check"><input type="checkbox" id="setNewTab"> アイコンを押したとき新しいタブで開く</label>
-    <p class="muted small">オフにすると同じタブで開きます（Ctrl+クリック / 中クリックでは常に新しいタブ）。</p>
 
-    <h4>背景</h4>
-    <div class="row gap">
-      <span class="small">設定する場所</span>
-      <select id="bgScope" aria-label="背景を設定する場所"></select>
-    </div>
-    <div class="bg-presets" id="bgPresets"></div>
-    <div class="row gap">
-      <button type="button" class="btn" id="btnBgImage"><span class="i" data-icon="image" aria-hidden="true"></span>好きな画像を選ぶ…</button>
-      <input type="file" id="bgImageFile" accept="image/*" class="hidden">
-    </div>
-    <p class="muted small">ページごとの背景は、そのページまでスクロールすると切り替わります。色・グラデーション・画像のどれでもページごとに変えられます。「全体と同じ」にすると全ページ共通の背景を使います。画像はこのブラウザーの中に保存されます。</p>
+    <section class="set-pane" id="pane-general" role="tabpanel" aria-labelledby="tab-general" data-pane="general">
+      <div class="row gap">
+        <span class="small">言語 / Language</span>
+        <select id="setLang" aria-label="言語 / Language">
+          <option value="ja">日本語</option>
+          <option value="ko">한국어</option>
+        </select>
+      </div>
+      <h4>開き方</h4>
+      <label class="check"><input type="checkbox" id="setNewTab"> アイコンを押したとき新しいタブで開く</label>
+      <p class="muted small">オフにすると同じタブで開きます（Ctrl+クリック / 中クリックでは常に新しいタブ）。</p>
+      <h4>ローカルパス</h4>
+      <label class="check"><input type="checkbox" id="setUseHelper"> エクスプローラー / 既定のアプリで開く</label>
+      <p class="muted small" id="helperStatus"></p>
+    </section>
 
-    <h4>表示</h4>
-    <div class="row gap">
-      <span class="small">テーマ</span>
-      <select id="setTheme" aria-label="テーマ">
-        <option value="auto">自動（Windows に合わせる）</option>
-        <option value="light">ライト</option>
-        <option value="dark">ダーク</option>
-      </select>
-    </div>
-    <div class="row gap">
-      <span class="small">ページの表示</span>
-      <select id="setPageMode" aria-label="ページの表示">
-        <option value="scroll">縦に並べてスクロール</option>
-        <option value="tabs">1 ページずつめくる</option>
-      </select>
-    </div>
-    <div class="row gap">
-      <span class="small">上の列</span>
-      <select id="setQuick" aria-label="上の列に出すもの">
-        <option value="recent">最近使ったもの</option>
-        <option value="frequent">よく使うもの（回数順）</option>
-        <option value="off">表示しない</option>
-      </select>
-    </div>
-    <p class="muted small">「1 ページずつめくる」では、左のページ一覧・ページ右上の矢印・PageUp / PageDown キーでページを切り替えます。</p>
-    <div class="row gap">
-      <span class="small">アイコンの大きさ</span>
-      <input type="range" id="setIconSize" min="36" max="96" step="2" aria-label="アイコンの大きさ">
-      <span class="small muted" id="setIconSizeVal"></span>
-    </div>
-    <div class="row gap">
-      <span class="small">名前の文字の大きさ</span>
-      <input type="range" id="setLabelSize" min="10" max="20" step="1" aria-label="アイコンの下の名前の文字の大きさ">
-      <span class="small muted" id="setLabelSizeVal"></span>
-    </div>
-    <div class="row gap">
-      <span class="small">1 行に並べる数</span>
-      <select id="setCols" aria-label="1 行に並べる数"></select>
-    </div>
-    <div class="row gap">
-      <span class="small">1 ページに入れるアイコン数</span>
-      <input type="number" id="setPerPage" min="0" max="200" class="num" aria-label="1 ページに入れるアイコン数">
-    </div>
-    <p class="muted small">0 = 制限なし。超えた分は次のページへ送られます。</p>
+    <section class="set-pane hidden" id="pane-bg" role="tabpanel" aria-labelledby="tab-bg" data-pane="bg">
+      <div class="row gap">
+        <span class="small">設定する場所</span>
+        <select id="bgScope" aria-label="背景を設定する場所"></select>
+      </div>
+      <div class="bg-presets" id="bgPresets"></div>
+      <div class="row gap">
+        <button type="button" class="btn" id="btnBgImage"><span class="i" data-icon="image" aria-hidden="true"></span>好きな画像を選ぶ…</button>
+        <input type="file" id="bgImageFile" accept="image/*" class="hidden">
+      </div>
+      <p class="muted small">ページごとの背景は、そのページまでスクロールすると切り替わります。色・グラデーション・画像のどれでもページごとに変えられます。「全体と同じ」にすると全ページ共通の背景を使います。画像はこのブラウザーの中に保存されます。</p>
+    </section>
 
-    <h4>締切の通知</h4>
-    <label class="check"><input type="checkbox" id="setNotify"> 締切が今日・明日のタスクと、締切を過ぎたタスクを Windows の通知で知らせる</label>
-    <div class="row gap">
-      <span class="small">通知する時刻</span>
-      <select id="setNotifyHour" aria-label="通知する時刻"></select>
-      <button type="button" class="btn" id="btnNotifyTest">通知を試す</button>
-    </div>
-    <p class="muted small">1 日 1 回、この時刻を過ぎて最初にパソコンが動いているときに通知します（ブラウザーが開いているあいだだけ）。通知を押すと新しいタブを開きます。</p>
+    <section class="set-pane hidden" id="pane-view" role="tabpanel" aria-labelledby="tab-view" data-pane="view">
+      <div class="row gap">
+        <span class="small">テーマ</span>
+        <select id="setTheme" aria-label="テーマ">
+          <option value="auto">自動（Windows に合わせる）</option>
+          <option value="light">ライト</option>
+          <option value="dark">ダーク</option>
+        </select>
+      </div>
+      <div class="row gap">
+        <span class="small">ページの表示</span>
+        <select id="setPageMode" aria-label="ページの表示">
+          <option value="scroll">縦に並べてスクロール</option>
+          <option value="tabs">1 ページずつめくる</option>
+        </select>
+      </div>
+      <p class="muted small">「1 ページずつめくる」では、左のページ一覧・ページ右上の矢印・PageUp / PageDown キーでページを切り替えます。</p>
+      <div class="row gap">
+        <span class="small">上の列</span>
+        <select id="setQuick" aria-label="上の列に出すもの">
+          <option value="recent">最近使ったもの</option>
+          <option value="frequent">よく使うもの（回数順）</option>
+          <option value="off">表示しない</option>
+        </select>
+      </div>
+      <h4>アイコン</h4>
+      <div class="row gap">
+        <span class="small">アイコンの大きさ</span>
+        <input type="range" id="setIconSize" min="36" max="96" step="2" aria-label="アイコンの大きさ">
+        <span class="small muted" id="setIconSizeVal"></span>
+      </div>
+      <div class="row gap">
+        <span class="small">名前の文字の大きさ</span>
+        <input type="range" id="setLabelSize" min="10" max="20" step="1" aria-label="アイコンの下の名前の文字の大きさ">
+        <span class="small muted" id="setLabelSizeVal"></span>
+      </div>
+      <div class="row gap">
+        <span class="small">1 行に並べる数</span>
+        <select id="setCols" aria-label="1 行に並べる数"></select>
+      </div>
+      <div class="row gap">
+        <span class="small">1 ページに入れるアイコン数</span>
+        <input type="number" id="setPerPage" min="0" max="200" class="num" aria-label="1 ページに入れるアイコン数">
+      </div>
+      <p class="muted small">0 = 制限なし。超えた分は次のページへ送られます。</p>
+    </section>
 
-    <h4>ローカルパス</h4>
-    <label class="check"><input type="checkbox" id="setUseHelper"> エクスプローラー / 既定のアプリで開く</label>
-    <p class="muted small" id="helperStatus"></p>
+    <section class="set-pane hidden" id="pane-notify" role="tabpanel" aria-labelledby="tab-notify" data-pane="notify">
+      <label class="check"><input type="checkbox" id="setNotify"> 締切が今日・明日のタスクと、締切を過ぎたタスクを Windows の通知で知らせる</label>
+      <div class="row gap">
+        <span class="small">通知する時刻</span>
+        <select id="setNotifyHour" aria-label="通知する時刻"></select>
+        <button type="button" class="btn" id="btnNotifyTest">通知を試す</button>
+      </div>
+      <p class="muted small">1 日 1 回、この時刻を過ぎて最初にパソコンが動いているときに通知します（ブラウザーが開いているあいだだけ）。通知を押すと新しいタブを開きます。</p>
+    </section>
 
-    <h4>バックアップ</h4>
-    <div class="row gap">
-      <button type="button" class="btn" id="btnExport"><span class="i" data-icon="download" aria-hidden="true"></span>エクスポート（JSON 保存）</button>
-      <button type="button" class="btn" id="btnImport"><span class="i" data-icon="upload" aria-hidden="true"></span>インポート…</button>
-      <input type="file" id="importFile" accept=".json,application/json" class="hidden">
-    </div>
-    <label class="check small"><input type="checkbox" id="setExportBg" checked> 背景の画像も含める（ファイルが大きくなります）</label>
-    <p class="muted small">データはこのブラウザの中に保存されます（設定とタスクは localStorage、アイコンと背景の画像は IndexedDB）。エクスポートしたファイルには、アイコンの画像もすべて入ります。</p>
+    <section class="set-pane hidden" id="pane-backup" role="tabpanel" aria-labelledby="tab-backup" data-pane="backup">
+      <div class="row gap">
+        <button type="button" class="btn" id="btnExport"><span class="i" data-icon="download" aria-hidden="true"></span>エクスポート（JSON 保存）</button>
+        <button type="button" class="btn" id="btnImport"><span class="i" data-icon="upload" aria-hidden="true"></span>インポート…</button>
+        <input type="file" id="importFile" accept=".json,application/json" class="hidden">
+      </div>
+      <label class="check small"><input type="checkbox" id="setExportBg" checked> 背景の画像も含める（ファイルが大きくなります）</label>
+      <p class="muted small">データはこのブラウザの中に保存されます（設定とタスクは localStorage、アイコンと背景の画像は IndexedDB）。エクスポートしたファイルには、アイコンの画像もすべて入ります。</p>
+    </section>
+
     <div class="dialog-actions">
       <button type="button" class="btn primary" id="btnSettingsClose">閉じる</button>
     </div>

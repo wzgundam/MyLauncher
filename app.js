@@ -1437,15 +1437,15 @@
     function chip(v, label) {
       return el('button', { type: 'button', class: 'chip' + (mode === v ? ' active' : ''), dataset: { quick: v }, 'aria-pressed': mode === v ? 'true' : 'false', text: label });
     }
+    // 1 行の細いバー: [時計] [最近使った|よく使う] [小さなアイコン…] [×]（名前はマウスを乗せると出る）
     return el('section', { class: 'quick', id: 'quickRow' }, [
-      el('div', { class: 'page-head' }, [
+      el('div', { class: 'quick-head', role: 'group', 'aria-label': T('最近使った') }, [
         svgIcon('history', 'quick-i'),
         chip('recent', T('最近使った')),
-        chip('frequent', T('よく使う')),
-        el('span', { class: 'spacer' }),
-        iconBtn('btn ghost small quick-off', 'x', '', { title: T('この列を隠す（設定で戻せます）'), 'aria-label': T('この列を隠す') })
+        chip('frequent', T('よく使う'))
       ]),
-      grid
+      grid,
+      iconBtn('btn ghost small quick-off', 'x', '', { title: T('この列を隠す（設定で戻せます）'), 'aria-label': T('この列を隠す') })
     ]);
   }
   function renderQuick() {
@@ -2807,11 +2807,15 @@
   function taskEl(t) {
     var info = dueInfo(t);
     var memoOpen = !!openMemos[t.id];
+    // 操作のボタン（ふだんは隠し、行にマウスを乗せたとき・キーボードで入ったときに右上に出す）
     var acts = el('div', { class: 'acts' }, [
-      iconBtn('link act-due', t.due ? 'pencil' : 'plus', t.due ? T('締切日を変更') : T('締切日を設定')),
-      t.due ? iconBtn('link act-cal', 'calendar', T('カレンダー')) : null,
-      iconBtn('link act-memo', t.memo ? 'note' : 'plus', t.memo ? T('メモあり') : T('メモ')),
-      t.done ? null : repeatOptions(el('select', { class: 'act-repeat', 'aria-label': T('「') + t.text + T('」の繰り返し'), title: T('繰り返し') }), t.repeat)
+      taskActBtn('act-due', 'alarm', t.due ? T('締切日を変更') : T('締切日を設定')),
+      t.due ? taskActBtn('act-cal', 'calendar', T('カレンダー')) : null,
+      taskActBtn('act-memo', 'note', t.memo ? T('メモあり') : T('メモ')),
+      t.done ? null : el('label', { class: 'tact rep-btn', title: T('繰り返し') }, [
+        svgIcon('repeat'),
+        repeatOptions(el('select', { class: 'act-repeat', 'aria-label': T('「') + t.text + T('」の繰り返し') }), t.repeat)
+      ])
     ]);
     var due = null;
     if (t.due) {
@@ -2819,7 +2823,7 @@
       if (t.repeat) due.appendChild(el('span', { class: 'rep', title: T('完了にすると次の締切日に進みます') }, [svgIcon('repeat'), el('span', { text: REPEAT_NAMES[t.repeat] })]));
     }
     var body = el('div', { class: 'body' }, [
-      el('div', { class: 'title' }, [stars(t.priority), el('span', { class: 'name', text: t.text, title: T('ダブルクリックで編集') })]),
+      el('div', { class: 'title' }, [stars(t.priority), el('span', { class: 'name', text: t.text, title: T('ダブルクリックで編集') }), memoMark(t)]),
       due,
       acts
     ]);
@@ -2837,6 +2841,14 @@
       body,
       el('button', { type: 'button', class: 'del', title: T('削除'), 'aria-label': T('「') + t.text + T('」を削除') }, [svgIcon('x')])
     ]);
+  }
+
+  function taskActBtn(cls, icon, label) {
+    return el('button', { type: 'button', class: 'tact ' + cls, title: label, 'aria-label': label }, [svgIcon(icon)]);
+  }
+  // メモがあることは、名前の横の印でいつも見せる（押すとメモを開く）
+  function memoMark(t) {
+    return t.memo ? el('button', { type: 'button', class: 'memo-mark act-memo', title: T('メモあり'), 'aria-label': T('メモあり') }, [svgIcon('note')]) : null;
   }
 
   function taskById(id) {
@@ -3011,8 +3023,13 @@
       // 「メモあり / ＋ メモ」の表示だけ合わせる
       var row = e.target.closest('.task');
       var t = row && taskById(row.dataset.id);
-      var btn = row && $('.act-memo', row);
-      if (t && btn) btn.replaceWith(iconBtn('link act-memo', t.memo ? 'note' : 'plus', t.memo ? T('メモあり') : T('メモ')));
+      if (!t) return;
+      var old = $('.memo-mark', row);
+      if (old) old.remove();
+      var mark = memoMark(t);
+      if (mark) $('.title', row).appendChild(mark);
+      var btn = $('.acts .act-memo', row);
+      if (btn) { btn.title = t.memo ? T('メモあり') : T('メモ'); btn.setAttribute('aria-label', btn.title); }
     });
     list.addEventListener('dblclick', function (e) {
       var name = e.target.closest('.name');
@@ -3286,9 +3303,37 @@
     });
   }
 
+  // 設定のタブ（一般・背景・表示・通知・バックアップ）
+  function showSettingsTab(name) {
+    $$('.set-tab').forEach(function (b) {
+      var on = b.dataset.tab === name;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+      b.tabIndex = on ? 0 : -1;
+    });
+    $$('.set-pane').forEach(function (p) { p.classList.toggle('hidden', p.dataset.pane !== name); });
+  }
+
   function setupSettings() {
     $('#btnSettings').addEventListener('click', openSettings);
     $('#btnSettingsClose').addEventListener('click', closeSettings);
+    var tabBar = $('.set-tabs');
+    tabBar.addEventListener('click', function (e) {
+      var b = e.target.closest('.set-tab');
+      if (b) showSettingsTab(b.dataset.tab);
+    });
+    // ← → でタブを移る
+    tabBar.addEventListener('keydown', function (e) {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      var tabs = $$('.set-tab');
+      var i = tabs.indexOf(document.activeElement);
+      if (i < 0) return;
+      e.preventDefault();
+      var next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+      showSettingsTab(next.dataset.tab);
+      next.focus();
+    });
+    showSettingsTab('general');
     $('#btnToggleTasks').addEventListener('click', function () {
       data.settings.showTasks = !data.settings.showTasks;
       save();
