@@ -34,7 +34,11 @@ function wanted(f) {
   return true;
 }
 const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8' }).split('\0').filter(Boolean);
-const files = tracked.filter(wanted).filter(f => fs.existsSync(path.join(ROOT, f)));
+// git に入れていないが、この PC にあれば配る ZIP には入れるもの（取り出したアプリのロゴ）
+const localOnly = ['app-icons-local.js'].concat(
+  fs.readdirSync(path.join(ROOT, 'icons')).filter(n => /^app-[\w-]+\.png$/.test(n)).map(n => 'icons/' + n));
+const files = tracked.concat(localOnly.filter(f => tracked.indexOf(f) < 0))
+  .filter(wanted).filter(f => fs.existsSync(path.join(ROOT, f)));
 
 // ---- 2) 作り直す ----
 // fs.rmSync はこの PC の node 24 で落ちる（0xC0000409）ので自分で消す

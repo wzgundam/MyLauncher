@@ -1,45 +1,9 @@
-/* マイランチャー  アプリのロゴ画像（tools/build-app-icons.js が作る。手で直したら、そちらの一覧も直す）
+/* マイランチャー  アプリのロゴ画像（手で書く。git に入る）
  * file: icons/ に置いた画像 / name: 名前（ko: 韓国語の画面での名前）/ kw: 検索語 / exe: このファイル名のアプリを登録したら自動でこのロゴを使う
  * 「ブランド」タブの先頭と、アイコンの検索に出ます。
- * ここにないアプリ（.exe / .lnk）は、補助スクリプトがアプリの中のアイコンを取り出して使います。
+ * この PC のアプリから取り出したロゴ（Excel・Chrome など）は app-icons-local.js に入る（tools/build-app-icons.js が作る。
+ * 各社の商標なので git には入れない）。ここにないアプリ（.exe / .lnk）は、補助スクリプトがアプリの中のアイコンを取り出して使います。
  */
 window.MYLAUNCHER_APP_ICONS = [
-  {"file":"icons/vscode.png","name":"VS Code","kw":"vscode visual studio code ブイエスコード エディター 開発 プログラム 비주얼 스튜디오 코드 에디터 개발","exe":["code.exe"]},
-  {"file":"icons/app-excel.png","name":"Excel","kw":"excel microsoft office エクセル 表計算 엑셀 스프레드시트 표","exe":["excel.exe"]},
-  {"file":"icons/app-outlook.png","name":"Outlook","kw":"outlook microsoft mail アウトルック メール 아웃룩 메일","exe":["outlook.exe","olk.exe"]},
-  {"file":"icons/app-teams.png","name":"Teams","kw":"teams microsoft チームズ 会議 チャット 팀즈 회의 채팅","exe":["ms-teams.exe","teams.exe"]},
-  {"file":"icons/app-acrobat.png","name":"Adobe Acrobat","kw":"adobe acrobat pdf アクロバット 아크로뱃 리더","exe":["acrobat.exe","acrord32.exe"]},
-  {"file":"icons/app-sakura.png","name":"サクラエディタ","ko":"사쿠라 에디터","kw":"sakura editor サクラエディタ テキスト エディター 사쿠라 에디터 텍스트 사쿠라 에디터","exe":["sakura.exe"]},
-  {"file":"icons/app-chrome.png","name":"Google Chrome","kw":"chrome google browser クローム ブラウザー 크롬 브라우저","exe":["chrome.exe"]},
-  {"file":"icons/app-edge.png","name":"Microsoft Edge","kw":"edge microsoft browser エッジ ブラウザー 엣지 브라우저","exe":["msedge.exe"]},
-  {"file":"icons/app-visualstudio.png","name":"Visual Studio","kw":"visual studio microsoft ide ビジュアルスタジオ 開発 비주얼 스튜디오 개발","exe":["devenv.exe"]},
-  {"file":"icons/app-azuredatastudio.png","name":"Azure Data Studio","kw":"azure data studio sql データベース 데이터베이스","exe":["azuredatastudio.exe"]},
-  {"file":"icons/app-ssms.png","name":"SQL Server Management Studio","kw":"ssms sql server management studio データベース 데이터베이스","exe":["ssms.exe"]},
-  {"file":"icons/app-gitbash.png","name":"Git Bash","kw":"git bash ギット 깃 터미널","exe":["git-bash.exe"]},
-  {"file":"icons/app-githubdesktop.png","name":"GitHub Desktop","kw":"github desktop git ギットハブ 깃허브","exe":["githubdesktop.exe"]},
-  {"file":"icons/app-sourcetree.png","name":"Sourcetree","kw":"sourcetree git ソースツリー 소스트리","exe":["sourcetree.exe"]},
-  {"file":"icons/app-python.png","name":"Python","kw":"python パイソン 파이썬 プログラム","exe":["python.exe","pythonw.exe"]},
-  {"file":"icons/app-nodejs.png","name":"Node.js","kw":"node nodejs javascript ノード 노드","exe":["node.exe"]},
-  {"file":"icons/app-terminal.png","name":"Windows Terminal","kw":"windows terminal ターミナル 터미널 コマンド 명령","exe":["wt.exe","windowsterminal.exe"]},
-  {"file":"icons/app-powershell.png","name":"PowerShell","kw":"powershell パワーシェル 파워셸 コマンド 명령","exe":["powershell.exe","pwsh.exe"]},
-  {"file":"icons/app-cmd.png","name":"コマンド プロンプト","ko":"명령 프롬프트","kw":"cmd command prompt コマンドプロンプト 명령 프롬프트 명령 프롬프트","exe":["cmd.exe"]},
-  {"file":"icons/app-explorer.png","name":"エクスプローラー","ko":"파일 탐색기","kw":"explorer file エクスプローラー フォルダー 탐색기 폴더 파일 파일 탐색기","exe":["explorer.exe"]},
-  {"file":"icons/app-notepad.png","name":"メモ帳","ko":"메모장","kw":"notepad memo メモ帳 テキスト 메모장 텍스트 메모장","exe":["notepad.exe"]},
-  {"file":"icons/app-calculator.png","name":"電卓","ko":"계산기","kw":"calculator calc 電卓 計算 계산기 계산기","exe":["calc.exe","calculatorapp.exe"]},
-  {"file":"icons/app-paint.png","name":"ペイント","ko":"그림판","kw":"paint mspaint ペイント 絵 그림판 페인트 그림판","exe":["mspaint.exe"]},
-  {"file":"icons/app-photos.png","name":"フォト","ko":"사진","kw":"photos 写真 フォト 사진 사진","exe":["photos.exe"]},
-  {"file":"icons/app-snipping.png","name":"Snipping Tool","ko":"캡처 도구","kw":"snipping tool screenshot スクリーンショット 切り取り 캡처 스크린샷 캡처 도구","exe":["snippingtool.exe"]},
-  {"file":"icons/app-taskmgr.png","name":"タスク マネージャー","ko":"작업 관리자","kw":"task manager タスクマネージャー 작업 관리자 작업 관리자","exe":["taskmgr.exe"]},
-  {"file":"icons/app-mstsc.png","name":"リモート デスクトップ","ko":"원격 데스크톱 연결","kw":"remote desktop mstsc リモートデスクトップ 원격 데스크톱 원격 데스크톱 연결","exe":["mstsc.exe"]},
-  {"file":"icons/app-regedit.png","name":"レジストリ エディター","ko":"레지스트리 편집기","kw":"regedit registry レジストリ 레지스트리 레지스트리 편집기","exe":["regedit.exe"]},
-  {"file":"icons/app-line.png","name":"LINE","kw":"line ライン 라인 チャット 채팅 メッセージ","exe":["line.exe","linelauncher.exe"]},
-  {"file":"icons/app-kindle.png","name":"Kindle","kw":"kindle amazon キンドル 電子書籍 킨들 전자책","exe":["kindle.exe"]},
-  {"file":"icons/app-calibre.png","name":"calibre","kw":"calibre ebook キャリバー 電子書籍 캘리버 전자책","exe":["calibre.exe"]},
-  {"file":"icons/app-bandiview.png","name":"BandiView","kw":"bandiview image viewer 画像 ビューアー 반디뷰 이미지 뷰어","exe":["bandiview.exe"]},
-  {"file":"icons/app-alzip.png","name":"ALZip","kw":"alzip zip 圧縮 알집 압축","exe":["alzip.exe"]},
-  {"file":"icons/app-photoshopexpress.png","name":"Photoshop Express","kw":"photoshop express adobe フォトショップ 포토샵 写真 사진","exe":[]},
-  {"file":"icons/app-steam.png","name":"Steam","kw":"steam game スチーム ゲーム 스팀 게임","exe":["steam.exe"]},
-  {"file":"icons/app-battlenet.png","name":"Battle.net","kw":"battle.net blizzard バトルネット ゲーム 배틀넷 게임","exe":["battle.net launcher.exe","battle.net.exe"]},
-  {"file":"icons/app-ubisoft.png","name":"Ubisoft Connect","kw":"ubisoft connect ユービーアイソフト ゲーム 유비소프트 게임","exe":["ubisoftconnect.exe"]},
-  {"file":"icons/app-rockstar.png","name":"Rockstar Games Launcher","kw":"rockstar games launcher ロックスター ゲーム 락스타 게임","exe":["launcherpatcher.exe","launcher.exe"]}
+  {"file":"icons/vscode.png","name":"VS Code","kw":"vscode visual studio code ブイエスコード エディター 開発 プログラム 비주얼 스튜디오 코드 에디터 개발","exe":["code.exe"]}
 ];

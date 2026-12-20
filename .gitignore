@@ -6,3 +6,9 @@ helper-result.js
 vscode-import.json
 # 配る用のインストールパッケージ（tools/build-installer.js が作る）
 dist/
+# Infinity から取り込んだ自分のショートカット一覧とそのアイコン（人に見せない）
+infinity-import.json
+icons/inf-*.png
+# この PC のアプリから取り出したロゴ（各社の商標。tools/build-app-icons.js が作る）
+app-icons-local.js
+icons/app-*.png

@@ -1,4 +1,5 @@
-// この PC に入っているアプリのアイコンを取り出して icons/app-<id>.png にし、app-icons.js を作り直す。
+// この PC に入っているアプリのアイコンを取り出して icons/app-<id>.png にし、app-icons-local.js を作り直す。
+// どちらも各社の商標なので git には入れない（.gitignore）。VS Code のロゴは app-icons.js に手で書いてある。
 // 使い方: node tools/build-app-icons.js
 // 見つからないアプリは飛ばす（ほかの PC で実行すると、その PC にあるものだけが入る）。
 // パスは %LOCALAPPDATA% などで書き、ユーザー名をファイルに残さない。
@@ -73,13 +74,9 @@ for (let round = 0; round < 4; round++) {
 }
 fs.rmSync(tmp, { recursive: true, force: true });
 
-const entries = [{ file: 'icons/vscode.png', name: 'VS Code', kw: 'vscode visual studio code ブイエスコード エディター 開発 プログラム 비주얼 스튜디오 코드 에디터 개발', exe: ['code.exe'] }]
-  .concat(APPS.filter(a => done[a.id]).map(a => Object.assign({ file: 'icons/app-' + a.id + '.png', name: a.name }, a.ko ? { ko: a.ko } : {}, { kw: a.kw + (a.ko ? ' ' + a.ko : ''), exe: a.exe })));
-const js = '/* マイランチャー  アプリのロゴ画像（tools/build-app-icons.js が作る。手で直したら、そちらの一覧も直す）\n' +
-  ' * file: icons/ に置いた画像 / name: 名前（ko: 韓国語の画面での名前）/ kw: 検索語 / exe: このファイル名のアプリを登録したら自動でこのロゴを使う\n' +
-  ' * 「ブランド」タブの先頭と、アイコンの検索に出ます。\n' +
-  ' * ここにないアプリ（.exe / .lnk）は、補助スクリプトがアプリの中のアイコンを取り出して使います。\n' +
-  ' */\nwindow.MYLAUNCHER_APP_ICONS = [\n' + entries.map(e => '  ' + JSON.stringify(e)).join(',\n') + '\n];\n';
-fs.writeFileSync(path.join(ROOT, 'app-icons.js'), js);
+const entries = [].concat(APPS.filter(a => done[a.id]).map(a => Object.assign({ file: 'icons/app-' + a.id + '.png', name: a.name }, a.ko ? { ko: a.ko } : {}, { kw: a.kw + (a.ko ? ' ' + a.ko : ''), exe: a.exe })));
+const js = "/* マイランチャー  この PC のアプリから取り出したロゴ（tools/build-app-icons.js が作る。git に入れない）\n * 形は app-icons.js と同じ。app-icons.js の一覧の後ろに足す。\n */\n" +
+  'window.MYLAUNCHER_APP_ICONS = (window.MYLAUNCHER_APP_ICONS || []).concat([\n' + entries.map(e => '  ' + JSON.stringify(e)).join(',\n') + '\n]);\n';
+fs.writeFileSync(path.join(ROOT, 'app-icons-local.js'), js);
 console.log('added:', APPS.filter(a => done[a.id]).map(a => a.id).join(', '));
 console.log('not found:', APPS.filter(a => !done[a.id]).map(a => a.id).join(', ') || '-');
