@@ -39,6 +39,8 @@ function Write-Result([string]$id, [string[]]$paths) {
     [IO.File]::WriteAllText((Join-Path $appDir 'helper-result.js'), $text, (New-Object Text.UTF8Encoding $false))
 }
 function Test-LocalPath([string]$p) {
+    # WebDAV (\\host@SSL\..., \\host@8080\..., DavWWWRoot) goes out over HTTP to the internet: refuse it
+    if ($p -match '^\\\\[^\\]*@' -or $p -match '\\DavWWWRoot(\\|$)') { return $false }
     return ($p -match '^[A-Za-z]:\\' -or $p -match '^\\\\[^\\]+\\[^\\]+')
 }
 

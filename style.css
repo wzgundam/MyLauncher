@@ -247,6 +247,7 @@ body.no-tasks .tasks { display: none; }
 #pageList li:hover { background: var(--muted); color: var(--fg); }
 #pageList li.current { background: var(--primary-soft); color: var(--fg); font-weight: 700; }
 #pageList li.drop-before { box-shadow: inset 0 2px 0 var(--primary); }
+#pageList li.drop-after { box-shadow: inset 0 -2px 0 var(--primary); }
 #pageList li.drop-into { background: var(--primary-soft); outline: 2px dashed var(--primary); outline-offset: -2px; }
 #pageList .grip { display: inline-flex; color: var(--fg-soft); cursor: grab; opacity: .6; }
 #pageList .grip .svgi { width: 14px; height: 14px; }

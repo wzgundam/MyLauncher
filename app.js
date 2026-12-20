@@ -811,13 +811,29 @@
     try { localStorage.setItem(FAV_KEY, JSON.stringify(favCache)); } catch (e) { /* 無視 */ }
   }
 
+  // 少しのあいだに何度呼ばれても、描き直しは 1 回だけにする
+  var renderTimer = null;
+  function renderPagesSoon() {
+    if (renderTimer) return;
+    renderTimer = setTimeout(function () { renderTimer = null; renderPages(); }, 60);
+  }
+
+  function isPrivateHost(h) {
+    h = h.replace(/^\[|\]$/g, '').toLowerCase();
+    return h === 'localhost' || !/\./.test(h) || /\.(local|lan|internal|home|corp)$/.test(h) ||
+      /^(127|10)\./.test(h) || /^192\.168\./.test(h) || /^169\.254\./.test(h) ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(h) || /^(::1|f[cd]|fe80)/.test(h);
+  }
+
   function discoverFavicon(url) {
     var o = originOf(url);
     if (!o || knownIcon(url) || favTried[o] || Object.prototype.hasOwnProperty.call(favCache, o)) return;
+    // 社内・家の中のアドレスには、画面を出しただけでは問い合わせない（登録のダイアログでは取りに行く）
+    if (isPrivateHost(new URL(o).hostname)) return;
     favTried[o] = true;
     fetchPageInfo(url).then(function (info) {
       rememberFavicon(url, info.icon);
-      if (info.icon) renderPages();
+      if (info.icon) renderPagesSoon();
     }).catch(function () { /* 取得できなくても困らない */ });
   }
 
@@ -1030,7 +1046,7 @@
         if (!force && !needsAppIcon(s2)) return false;
         s2.iconImg = url; s2.iconSvg = null; s2.iconText = '';
         save();
-        renderPages();
+        renderPagesSoon();
         return true;
       }, function () { return false; });
     });
@@ -1139,8 +1155,6 @@
     return '';
   }
 
-  function pageById(id) { return data.pages.filter(function (p) { return p.id === id; })[0] || null; }
-
   function effectiveBg() {
     var p = pageById(currentPageId) || data.pages[0];
     return (p && p.bg) || data.settings.bg;
@@ -1212,7 +1226,7 @@
   var dragId = null;
 
   function clearDropMarks() {
-    $$('.drop-before, .drop-into').forEach(function (e) { e.classList.remove('drop-before', 'drop-into'); });
+    $$('.drop-before, .drop-after, .drop-into').forEach(function (e) { e.classList.remove('drop-before', 'drop-after', 'drop-into'); });
   }
 
   function renderNav() {
@@ -1247,9 +1261,10 @@
       } else render();
     }
     input.addEventListener('keydown', function (e) {
+      e.stopPropagation();
+      if (e.isComposing) return;   // 変換中の Enter は変換の確定
       if (e.key === 'Enter') { e.preventDefault(); finish(true); }
       else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
-      e.stopPropagation();
     });
     input.addEventListener('blur', function () { finish(true); });
     input.addEventListener('click', function (e) { e.stopPropagation(); });
@@ -1299,21 +1314,16 @@
           var after = e.clientY > r.top + r.height / 2;
           var target = after ? li.nextElementSibling : li;
           if (target) target.classList.add('drop-before');
-          else li.style.boxShadow = 'inset 0 -2px 0 var(--accent)';
+          else li.classList.add('drop-after');
         } else {
           li.classList.add('drop-into');
         }
       }
     });
-    ul.addEventListener('dragleave', function (e) {
-      var li = e.target.closest('li');
-      if (li) li.style.boxShadow = '';
-    });
     ul.addEventListener('drop', function (e) {
       var li = e.target.closest('li');
       if (!li) return;
       e.preventDefault();
-      li.style.boxShadow = '';
       clearDropMarks();
       if (dragKind === 'page' && dragId && dragId !== li.dataset.id) {
         var r = li.getBoundingClientRect();
@@ -1353,13 +1363,8 @@
     var line = Math.max(center.getBoundingClientRect().top, 0) + 80;
     var cur = data.pages.length ? data.pages[0].id : null;
     if (tabsMode()) {
-      cur = activePageId();
       pinnedPageId = null;
-      if (cur !== currentPageId) {
-        currentPageId = cur;
-        $$('#pageList li').forEach(function (li) { li.classList.toggle('current', li.dataset.id === cur); });
-        applyBackground();
-      }
+      setCurrentPage(activePageId());
       return;
     }
     var secs = $$('.page');
@@ -1378,11 +1383,13 @@
       if (r && r.top < window.innerHeight && r.bottom > line) cur = pinnedPageId;
       else pinnedPageId = null;
     }
-    if (cur !== currentPageId) {
-      currentPageId = cur;
-      $$('#pageList li').forEach(function (li) { li.classList.toggle('current', li.dataset.id === cur); });
-      applyBackground();
-    }
+    setCurrentPage(cur);
+  }
+  function setCurrentPage(cur) {
+    if (cur === currentPageId) return;
+    currentPageId = cur;
+    $$('#pageList li').forEach(function (li) { li.classList.toggle('current', li.dataset.id === cur); });
+    applyBackground();
   }
 
   /* ===================================================================
@@ -2121,14 +2128,16 @@
   function applySearch() {
     var q = $('#search').value.trim().toLowerCase();
     document.body.classList.toggle('searching', !!q);
+    var byId = {};
+    data.shortcuts.forEach(function (s) { byId[s.id] = s; });
     function hit(s) { return s && (s.name.toLowerCase().indexOf(q) >= 0 || s.target.toLowerCase().indexOf(q) >= 0); }
     $$('.page').forEach(function (sec) {
       var shown = 0;
       $$('.tile', sec).forEach(function (t) {
         if (t.classList.contains('add') || t.classList.contains('folder')) { t.classList.toggle('hidden', !!q); return; }
         var h;
-        if (t.classList.contains('in-folder')) h = !!q && hit(scById(t.dataset.id));   // フォルダーの中身は検索のときだけ
-        else h = !q || hit(scById(t.dataset.id));
+        if (t.classList.contains('in-folder')) h = !!q && hit(byId[t.dataset.id]);   // フォルダーの中身は検索のときだけ
+        else h = !q || hit(byId[t.dataset.id]);
         t.classList.toggle('hidden', !h);
         if (h) shown++;
       });
@@ -2176,8 +2185,19 @@
     return parts.join('+');
   }
 
+  // そのキーを使っているショートカット（exceptId は除く）
+  function hotkeyOwner(combo, exceptId) {
+    for (var i = 0; i < data.shortcuts.length; i++) {
+      var x = data.shortcuts[i];
+      if (x.hotkey === combo && x.id !== exceptId) return x;
+    }
+    return null;
+  }
+
+  function isOpen(sel) { return !$(sel).classList.contains('hidden'); }
+
   function anyDialogOpen() {
-    return ['#dlgShortcut', '#dlgSettings', '#dlgFolder'].some(function (id) { return !$(id).classList.contains('hidden'); });
+    return ['#dlgShortcut', '#dlgSettings', '#dlgFolder'].some(isOpen);
   }
 
   function isTyping(t) {
@@ -2188,12 +2208,12 @@
     document.addEventListener('keydown', function (e) {
       if (e.isComposing || e.repeat) return;
       if (e.key === 'Escape') {
-        var menuOpen = !$('#ctxMenu').classList.contains('hidden');
+        var menuOpen = isOpen('#ctxMenu');
         hideContextMenu();
         if (menuOpen) return;
-        if (!$('#dlgShortcut').classList.contains('hidden')) { closeShortcutDialog(); return; }
-        if (!$('#dlgSettings').classList.contains('hidden')) { closeSettings(); return; }
-        if (!$('#dlgFolder').classList.contains('hidden')) { $('#fdName').blur(); closeFolder(); return; }
+        if (isOpen('#dlgShortcut')) { closeShortcutDialog(); return; }
+        if (isOpen('#dlgSettings')) { closeSettings(); return; }
+        if (isOpen('#dlgFolder')) { $('#fdName').blur(); closeFolder(); return; }
       }
       if (anyDialogOpen()) return; // ダイアログが開いている間は反応しない
       var typing = isTyping(e.target);
@@ -2205,7 +2225,7 @@
       var combo = comboFromEvent(e);
       if (!combo) return;
       if (typing && !e.ctrlKey && !e.altKey) return; // 入力中は Ctrl / Alt 付きだけ
-      var s = data.shortcuts.filter(function (x) { return x.hotkey === combo; })[0];
+      var s = hotkeyOwner(combo, null);
       if (s) {
         e.preventDefault();
         useShortcut(s, false);
@@ -2581,7 +2601,7 @@
     }
     var hk = $('#scHotkey').value;
     if (hk) {
-      var dup = data.shortcuts.filter(function (s) { return s.hotkey === hk && s.id !== dlg.id; })[0];
+      var dup = hotkeyOwner(hk, dlg.id);
       if (dup) {
         err.textContent = T('ショートカットキー ') + hk + T(' は「') + dup.name + T('」で使われています。');
         err.classList.remove('hidden');
@@ -2609,12 +2629,7 @@
       var ns = newShortcut(target, pageId);
       ns.name = name; ns.hotkey = hk;
       ns.iconText = iconText; ns.iconImg = dlg.iconImg; ns.iconSvg = dlg.iconSvg; ns.color = dlg.color;
-      // ページの最後に入れる
-      var idx = data.shortcuts.length;
-      for (var i = data.shortcuts.length - 1; i >= 0; i--) {
-        if (data.shortcuts[i].page === pageId) { idx = i + 1; break; }
-      }
-      data.shortcuts.splice(idx, 0, ns);
+      data.shortcuts.splice(insertIndex(pageId, null), 0, ns);   // ページの最後に入れる
       savedId = ns.id;
     }
     closeShortcutDialog();
@@ -2652,7 +2667,7 @@
         err.classList.remove('hidden');
         return;
       }
-      var dup = data.shortcuts.filter(function (s) { return s.hotkey === combo && (!dlg || s.id !== dlg.id); })[0];
+      var dup = hotkeyOwner(combo, dlg ? dlg.id : null);
       if (dup) {
         err.textContent = combo + T(' は「') + dup.name + T('」で使われています。このままでは保存できません。');
         err.classList.remove('hidden');
@@ -2746,7 +2761,7 @@
   function repeatOptions(sel, value) {
     sel.textContent = '';
     REPEATS.forEach(function (r) {
-      var o = el('option', { value: r, text: r ? REPEAT_NAMES[r] : T('繰り返しなし') });
+      var o = el('option', { value: r, text: REPEAT_NAMES[r] });
       if (r === value) o.selected = true;
       sel.appendChild(o);
     });
@@ -2755,8 +2770,7 @@
 
   function sortWithDue(a, b) {
     if (a.due !== b.due) return a.due < b.due ? -1 : 1;
-    if (a.done !== b.done) return a.done ? 1 : -1;
-    return b.priority - a.priority || a.created - b.created;
+    return sortNoDue(a, b);
   }
   function sortNoDue(a, b) {
     if (a.done !== b.done) return a.done ? 1 : -1;
@@ -3226,6 +3240,10 @@
   function importData(obj) {
     if (!obj || typeof obj !== 'object') { toast(T('読み込めない形式のファイルです。')); return; }
     var incoming = normalize(obj);
+    // ネットワークの場所（\\サーバー\…）を開くショートカットは、知らない人のファイルだと危ないので確かめる
+    var unc = incoming.shortcuts.filter(function (s) { return /^\\\\/.test(s.target); }).map(function (s) { return s.target; });
+    if (unc.length && !confirm(T('このファイルには、ネットワークの場所を開くショートカットが含まれています。自分で作ったファイルか、信頼できる人のファイルだけ読み込んでください。') + '\n\n' +
+      unc.slice(0, 8).join('\n') + (unc.length > 8 ? '\n…' : '') + '\n\n' + T('このまま読み込みますか？'))) return;
     if (obj.mode === 'append') {
       var added = 0, skipped = 0;
       var nameOf = {};
@@ -3427,12 +3445,11 @@
     setupSettings();
     render();
     // 開いた回数の並び（上の列）は、このタブに戻ってきたときに更新する
-    document.addEventListener('visibilitychange', function () {
-      if (document.visibilityState === 'visible' && quickDirty) { quickDirty = false; renderQuick(); applySearch(); }
-    });
-    window.addEventListener('focus', function () {
-      if (quickDirty) { quickDirty = false; renderQuick(); applySearch(); }
-    });
+    function refreshQuick() {
+      if (quickDirty && document.visibilityState === 'visible') { quickDirty = false; renderQuick(); applySearch(); }
+    }
+    document.addEventListener('visibilitychange', refreshQuick);
+    window.addEventListener('focus', refreshQuick);
     tickClock();
     setInterval(tickClock, 1000);
 
