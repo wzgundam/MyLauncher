@@ -316,6 +316,8 @@
       return fileKind(target) === 'folder' ? leaf : leaf.replace(/\.[A-Za-z0-9]{1,5}$/, '');
     }
     if (/^mailto:/i.test(target)) return target.slice(7);
+    var g = googleProduct(target);
+    if (g) return g;
     try { return new URL(target).hostname.replace(/^www\./, ''); } catch (e) { return target; }
   }
 
@@ -790,6 +792,13 @@
     [/^https:\/\/keep\.google\.com(\/|$)/i, 'keep'],
     [/^https:\/\/meet\.google\.com(\/|$)/i, 'meet']
   ];
+  var GOOGLE_NAMES = { sheets: 'スプレッドシート', docs: 'ドキュメント', slides: 'スライド', forms: 'フォーム', drive: 'ドライブ', gmail: 'Gmail', calendar: 'カレンダー', keep: 'Keep', meet: 'Meet' };
+  function googleProduct(url) {
+    for (var i = 0; i < KNOWN_ICONS.length; i++) {
+      if (KNOWN_ICONS[i][0].test(url)) return T(GOOGLE_NAMES[KNOWN_ICONS[i][1]]);
+    }
+    return '';
+  }
   function knownIcon(url) {
     for (var i = 0; i < KNOWN_ICONS.length; i++) {
       if (KNOWN_ICONS[i][0].test(url)) return 'https://www.gstatic.com/images/branding/product/2x/' + KNOWN_ICONS[i][1] + '_2020q4_48dp.png';
@@ -806,18 +815,29 @@
     return o + '/favicon.ico';
   }
 
-  function fetchWithTimeout(url, ms) {
+  function fetchWithTimeout(url, ms, withLogin) {
     var ctl = new AbortController();
     var timer = setTimeout(function () { ctl.abort(); }, ms);
-    return fetch(url, { signal: ctl.signal, credentials: 'omit', redirect: 'follow' })
+    return fetch(url, { signal: ctl.signal, credentials: withLogin ? 'include' : 'omit', redirect: 'follow' })
       .finally(function () { clearTimeout(timer); });
+  }
+
+  // Google のドライブ・ドキュメント類（自分のファイルは、ログインしていないと名前が分からない）
+  function isGoogleFileUrl(url) { return /^https:\/\/(docs|drive)\.google\.com\//i.test(url); }
+  // 「見積書 - Google スプレッドシート」→「見積書」（言語ごとの製品名の部分を取る）
+  function trimGoogleTitle(title) {
+    return title.replace(/\s+[-–]\s+Google\s+[^-–]+$/, '').replace(/\s+[-–]\s+(Google ドライブ|Google Drive|Google 드라이브)$/, '').trim();
   }
 
   // ページを取りに行き、タイトルとファビコンの場所を返す
   function fetchPageInfo(url) {
-    return fetchWithTimeout(url, 7000).then(function (res) {
+    // Google のファイルは、このブラウザーでのログインを使って名前を取る（ほかのサイトにはログイン情報を送らない）
+    var google = isGoogleFileUrl(url);
+    return fetchWithTimeout(url, google ? 12000 : 7000, google).then(function (res) {
       var ctype = res.headers.get('content-type') || '';
       if (ctype && !/html/i.test(ctype)) return { title: '', icon: '' };
+      // 401 / 404 などのエラーのページの題名（「Error 401 (…)!!1」など）は名前に使わない
+      var errorPage = !res.ok;
       var finalUrl = res.url || url;
       return res.arrayBuffer().then(function (buf) {
         var head = new TextDecoder('latin1').decode(new Uint8Array(buf.slice(0, 4096)));
@@ -839,7 +859,12 @@
             try { icon = new URL(href, finalUrl).href; best = size; } catch (e) { /* 無視 */ }
           }
         });
-        return { title: title.replace(/\s+/g, ' ').trim(), icon: /^https?:/.test(icon) ? icon : '' };
+        title = title.replace(/\s+/g, ' ').trim();
+        if (errorPage || /^Error \d{3}\b/.test(title)) title = '';
+        // ログイン画面に移されたとき（ログインしていない・権限がない）も名前に使わない
+        if (google && /accounts\.google\.com/.test(res.url || '')) title = '';
+        if (google) title = trimGoogleTitle(title);
+        return { title: title, icon: /^https?:/.test(icon) ? icon : '' };
       });
     });
   }
@@ -3655,7 +3680,7 @@
   var checking = false;
   // Web: 404 / 410 か、つながらないときだけ「開けない」とする（ログインが必要な 401 / 403 などは問題なしとみなす）
   function checkUrl(url) {
-    return fetchWithTimeout(url, 10000).then(function (res) {
+    return fetchWithTimeout(url, 10000, isGoogleFileUrl(url)).then(function (res) {
       try { if (res.body) res.body.cancel(); } catch (e) { /* 中身は要らない */ }
       if (res.status === 404 || res.status === 410) return { bad: true, why: T('ページがありません（') + res.status + T('）') };
       return { bad: false };
@@ -4056,6 +4081,18 @@
     load().then(start);
   }
 
+  // 前の版で、エラーのページの題名（「Error 401 (…)!!1」）が名前に入ってしまったものを直す
+  function fixErrorNames() {
+    var bad = data.shortcuts.filter(function (s) { return /^Error \d{3}\b.*!!1$/.test(s.name) && /^https?:/.test(s.target); });
+    bad.forEach(function (s) {
+      fetchPageInfo(s.target).catch(function () { return { title: '' }; }).then(function (info) {
+        s.name = (info.title || defaultName(s.target)).slice(0, 100);
+        save();
+        renderPagesSoon();
+      });
+    });
+  }
+
   function start() {
     regroup();
     migrateLegacyBg();
@@ -4082,6 +4119,7 @@
     tickClock();
     setInterval(tickClock, 1000);
     setTimeout(maybeAutoBackup, 4000);   // 自動バックアップ（間隔が来ていれば）
+    setTimeout(fixErrorNames, 2500);
 
     // 日付が変わったら締切の表示を合わせる
     var lastDay = todayYmd();
