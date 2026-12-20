@@ -241,6 +241,9 @@
    * URL・パスの扱い
    * =================================================================== */
   function isLocal(t) { return /^[a-zA-Z]:\\/.test(t) || /^\\\\[^\\]/.test(t); }
+  // ブラウザーの中の画面（chrome://extensions など）
+  function isBrowserPage(t) { return /^(chrome|edge|about):/i.test(t); }
+  var IS_EDGE = /\bEdg\//.test(navigator.userAgent);
 
   // 入力を保存用の形に整える。使えない・危険な形式は null。
   function normalizeTarget(v) {
@@ -270,6 +273,9 @@
         try { return new URL(s).href; } catch (e) { return null; }
       }
       if (scheme === 'mailto') return s;
+      // ブラウザーの中の画面。chrome:// と edge:// は「名前:// 英数字」の形だけ、about: は about:blank などだけ
+      if ((scheme === 'chrome' || scheme === 'edge') && /^[a-z]+:\/\/[a-z0-9-]+(\/[\w\-.\/?=&#%]*)?$/i.test(s)) return scheme + s.slice(scheme.length);
+      if (scheme === 'about' && /^about:[a-z-]+$/i.test(s)) return s.toLowerCase();
       return null; // javascript: data: vbscript: などは登録させない
     }
 
@@ -316,6 +322,12 @@
       return fileKind(target) === 'folder' ? leaf : leaf.replace(/\.[A-Za-z0-9]{1,5}$/, '');
     }
     if (/^mailto:/i.test(target)) return target.slice(7);
+    if (isBrowserPage(target)) {
+      var bm = /^(chrome|edge):\/\/([a-z0-9-]+)/i.exec(target);
+      if (!bm) return target;
+      var label = { extensions: T('拡張機能'), settings: T('設定'), history: T('履歴'), downloads: T('ダウンロード'), bookmarks: T('ブックマーク'), flags: 'Flags', 'password-manager': T('パスワード') }[bm[2].toLowerCase()];
+      return (bm[1].toLowerCase() === 'edge' ? 'Edge ' : 'Chrome ') + (label || bm[2]);
+    }
     var g = googleProduct(target);
     if (g) return g;
     try { return new URL(target).hostname.replace(/^www\./, ''); } catch (e) { return target; }
@@ -845,6 +857,8 @@
   }
 
   function faviconSrc(url) {
+    if (/^edge:/i.test(url)) return 'icons/app-edge.png';
+    if (isBrowserPage(url)) return 'icons/app-chrome.png';
     var known = knownIcon(url);
     if (known) return known;
     var o = originOf(url);
@@ -1085,6 +1099,15 @@
    * =================================================================== */
   function openUrl(url, newTab) {
     if (/^mylauncher:/.test(url)) { launchProtocol(url); return; }
+    if (isBrowserPage(url)) {
+      // Chrome は edge:// を開けない（Edge は chrome:// も開ける）
+      if (!IS_EDGE) url = url.replace(/^edge:/i, 'chrome:');
+      // ページからは chrome:// へ移れないので、拡張機能のタブの API で開く
+      if (!HAS_TABS_API) { toast(T('chrome:// の画面は、拡張機能として入れたときだけ開けます。')); return; }
+      if (newTab) chrome.tabs.create({ url: url });
+      else chrome.tabs.update({ url: url });
+      return;
+    }
     if (/^file:/.test(url) && HAS_TABS_API) {
       if (newTab) chrome.tabs.create({ url: url });
       else chrome.tabs.update({ url: url });
