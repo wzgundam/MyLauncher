@@ -3488,7 +3488,16 @@
   function askPermission(perm) {
     if (!(window.chrome && chrome.permissions)) return Promise.resolve(false);
     return new Promise(function (resolve) {
-      chrome.permissions.request({ permissions: [perm] }, function (ok) { resolve(!chrome.runtime.lastError && !!ok); });
+      chrome.permissions.request({ permissions: [perm] }, function (ok) {
+        var err = chrome.runtime.lastError;
+        if (err) {
+          // manifest.json の optional_permissions に無い（拡張機能を読み込み直していない）ときなど
+          toast(T('許可を求められませんでした。拡張機能の画面（edge://extensions）で ↻ を押してから、もう一度お試しください。') + ' (' + (err.message || '') + ')', 9000);
+          resolve(null);
+          return;
+        }
+        resolve(!!ok);
+      });
     });
   }
   function havePermission(perm) {
@@ -3552,7 +3561,8 @@
   }
   function openBookmarks() {
     askPermission('bookmarks').then(function (ok) {
-      if (!ok || !chrome.bookmarks) { toast(T('ブックマークを読む許可がないため、取り込めません。')); return; }
+      if (ok === null) return;
+      if (!ok || !chrome.bookmarks) { toast(T('ブックマークを読む許可がないため、取り込めません。許可を求める画面で「許可」を押してください。'), 7000); return; }
       chrome.bookmarks.getTree(function (tree) {
         bmFolders = [];
         (function walk(nodes, depth) {
@@ -3974,7 +3984,7 @@
       askPermission('downloads').then(function (ok) {
         if (!ok) {
           sel.value = data.settings.autoBackup;
-          toast(T('ダウンロードの許可がないため、自動バックアップは使えません。'));
+          if (ok === false) toast(T('ダウンロードの許可がないため、自動バックアップは使えません。'));
           return;
         }
         data.settings.autoBackup = v;
