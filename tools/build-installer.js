@@ -19,6 +19,9 @@ const DIST = path.join(ROOT, 'dist');
 const OUT = path.join(DIST, NAME);
 const ZIP = path.join(DIST, NAME + '.zip');
 
+// タブのアイコン（icons/launcher.svg を data URL で入れる）
+const FAVICON = 'data:image/svg+xml;base64,' + fs.readFileSync(path.join(ROOT, 'icons', 'launcher.svg')).toString('base64');
+
 // ---- 1) 拡張機能のファイルを選ぶ ----
 // 入れないもの: 開発用（tools・引き継ぎ・installer）、自分のデータ（*-import.json）、
 // 補助スクリプトの合言葉と結果（git に入っていないが念のため）、説明書の元原稿（HTML に画像ごと入っている）
@@ -191,6 +194,7 @@ function guideHtml(lang) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${g.title}</title>
+<link rel="icon" href="${FAVICON}">
 <style>
 :root{--bg:#f6f7fb;--card:#fff;--ink:#1d2433;--sub:#5b6475;--line:#e3e6ee;--accent:#4f6bed;--accent-soft:#eef1ff}
 *{box-sizing:border-box}

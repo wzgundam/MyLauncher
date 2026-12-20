@@ -7,6 +7,8 @@ const fs = require('fs');
 const path = require('path');
 
 const DIR = path.join(__dirname, '..', '사용설명서');
+// タブのアイコン（icons/launcher.svg を data URL で入れる）
+const FAVICON = 'data:image/svg+xml;base64,' + fs.readFileSync(path.join(__dirname, '..', 'icons', 'launcher.svg')).toString('base64');
 const BOOKS = [
   { md: '마이런처 사용설명서.md', lang: 'ko', toc: '목차', tocLabel: '목차', top: '맨 위로' },
   { md: 'マイランチャー取扱説明書.md', lang: 'ja', toc: '目次', tocLabel: '目次', top: 'ページの先頭へ' }
@@ -193,7 +195,7 @@ BOOKS.forEach(book => {
   const md = fs.readFileSync(path.join(DIR, book.md), 'utf8');
   const r = convert(md, book);
   const nav = r.toc.map(t => '<a href="#' + esc(t.id) + '">' + inline(t.text) + '</a>').join('\n');
-  const html = '<!DOCTYPE html>\n<html lang="' + book.lang + '">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>' + esc(r.title) + '</title>\n<style>' + CSS + '</style>\n</head>\n<body id="top">\n<div class="wrap">\n<nav aria-label="' + book.tocLabel + '"><div class="nav-title">' + book.tocLabel + '</div>\n' + nav + '\n</nav>\n<main>\n' + r.body + '\n</main>\n</div>\n<a class="top" href="#top">↑ ' + book.top + '</a>\n<script>' + SCRIPT + '</script>\n<script src="manual.js"></script>\n</body>\n</html>\n';
+  const html = '<!DOCTYPE html>\n<html lang="' + book.lang + '">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>' + esc(r.title) + '</title>\n<link rel="icon" href="' + FAVICON + '">\n<style>' + CSS + '</style>\n</head>\n<body id="top">\n<div class="wrap">\n<nav aria-label="' + book.tocLabel + '"><div class="nav-title">' + book.tocLabel + '</div>\n' + nav + '\n</nav>\n<main>\n' + r.body + '\n</main>\n</div>\n<a class="top" href="#top">↑ ' + book.top + '</a>\n<script>' + SCRIPT + '</script>\n<script src="manual.js"></script>\n</body>\n</html>\n';
   const out = path.join(DIR, book.md.replace(/\.md$/, '.html'));
   fs.writeFileSync(out, html);
   // 本文のリンク先の見出しがあるか確かめる

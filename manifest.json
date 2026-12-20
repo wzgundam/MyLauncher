@@ -3,6 +3,12 @@
   "name": "マイランチャー",
   "version": "1.0.0",
   "description": "新しいタブに表示するショートカットとタスクのスタートページ",
+  "icons": {
+    "16": "icons/launcher-16.png",
+    "32": "icons/launcher-32.png",
+    "48": "icons/launcher-48.png",
+    "128": "icons/launcher-128.png"
+  },
   "chrome_url_overrides": {
     "newtab": "index.html"
   },
