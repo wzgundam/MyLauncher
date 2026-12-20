@@ -2,3 +2,5 @@
 helper-token.js
 # 補助スクリプトが結果を書く一時ファイル
 helper-result.js
+# 自分の PC のパス（ユーザー名）が入っているので git に入れない
+vscode-import.json
