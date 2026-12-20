@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>新しいタブ</title>
+<link rel="stylesheet" href="vendor/bootstrap-datepicker.standalone.min.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header class="topbar">
+    <div class="clock"><span id="clockTime">--:--</span><span id="clockDate"></span></div>
+    <div class="topbar-actions">
+      <button type="button" class="btn" id="btnToggleTasks" aria-pressed="true"><span class="i" data-icon="list-checks" aria-hidden="true"></span>タスク</button>
+      <button type="button" class="btn" id="btnSettings"><span class="i" data-icon="settings" aria-hidden="true"></span>設定</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <nav class="pagenav panel" id="pageNav">
+      <div class="nav-hint">ページ（ドラッグで順番を変更・鉛筆のボタンで名前を変更）</div>
+      <ul id="pageList"></ul>
+      <button type="button" class="link" id="btnAddPage"><span class="i" data-icon="plus" aria-hidden="true"></span>ページ追加</button>
+    </nav>
+
+    <main class="center">
+      <div class="search-wrap">
+        <span class="i" data-icon="search" aria-hidden="true"></span>
+        <input type="text" id="search" class="search" placeholder="ショートカットを絞り込み / Enter で Web 検索（/ キーでここに移動）" autocomplete="off" aria-label="ショートカットを検索">
+        <kbd class="kbd">/</kbd>
+      </div>
+      <div id="pages"></div>
+    </main>
+
+    <aside class="tasks panel" id="taskPanel">
+      <div class="task-head">
+        <h2>タスク</h2>
+        <span class="muted small" id="taskCount"></span>
+      </div>
+      <input type="text" id="taskText" class="task-input" placeholder="タスクを入力して Enter" maxlength="300" aria-label="新しいタスク">
+      <div class="task-row">
+        <input type="text" id="taskDue" class="task-due" placeholder="締切日（クリックで選択）" readonly aria-label="締切日">
+        <select id="taskPriority" aria-label="重要度">
+          <option value="2">★★★ 重要度: 高</option>
+          <option value="1" selected>★★ 重要度: 中</option>
+          <option value="0">★ 重要度: 低</option>
+        </select>
+        <button type="button" class="btn primary" id="btnAddTask">追加</button>
+      </div>
+      <div class="task-row2">
+        <button type="button" class="link small" id="btnTaskMemo"><span class="i" data-icon="plus" aria-hidden="true"></span><span>メモを追加</span></button>
+        <label class="small rep-pick"><span class="i" data-icon="repeat" aria-hidden="true"></span><select id="taskRepeat" aria-label="繰り返し" title="繰り返し（完了にすると次の締切日に進みます）"></select></label>
+      </div>
+      <textarea id="taskMemo" class="task-memo hidden" maxlength="5000" placeholder="メモ" aria-label="メモ"></textarea>
+      <label class="check small"><input type="checkbox" id="taskGcal"> 締切日を Google カレンダーにも登録する</label>
+      <div class="search-wrap small">
+        <span class="i" data-icon="search" aria-hidden="true"></span>
+        <input type="text" id="taskSearch" class="task-search" placeholder="タスクを検索" autocomplete="off" aria-label="タスクを検索">
+      </div>
+      <div class="task-filter" role="group" aria-label="表示するタスク">
+        <button type="button" class="chip active" data-filter="all">すべて</button>
+        <button type="button" class="chip" data-filter="open">未完了</button>
+        <button type="button" class="chip" data-filter="done">完了</button>
+        <button type="button" class="link danger small" id="btnClearDone"><span class="i" data-icon="trash" aria-hidden="true"></span>完了を削除</button>
+      </div>
+      <div id="taskList"></div>
+    </aside>
+  </div>
+</div>
+
+<!-- フォルダーの中身（ショートカットのダイアログより前に置き、編集のときはその下になるようにする） -->
+<div class="overlay hidden" id="dlgFolder">
+  <div class="dialog folder-dialog" role="dialog" aria-modal="true" aria-label="フォルダー">
+    <div class="folder-head">
+      <span class="i" data-icon="folder" aria-hidden="true"></span>
+      <input type="text" id="fdName" maxlength="60" autocomplete="off" aria-label="フォルダーの名前">
+      <span class="muted small" id="fdCount"></span>
+    </div>
+    <div class="grid" id="fdGrid"></div>
+    <div class="fd-out" id="fdOut">ここに落とすとフォルダーから出します</div>
+    <p class="muted small" id="fdHint">ドラッグで並べ替え。ページのアイコンをフォルダーに重ねると、中に入れられます。</p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="btnFdUngroup"><span class="i" data-icon="folder-out" aria-hidden="true"></span>フォルダーを解除</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn primary" id="btnFdClose">閉じる</button>
+    </div>
+  </div>
+</div>
+
+<!-- ショートカット追加・編集 -->
+<div class="overlay hidden" id="dlgShortcut">
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="scTitle">
+    <h3 id="scTitle">ショートカット追加</h3>
+    <label class="field">URL、またはファイル・フォルダのパス
+      <input type="text" id="scTarget" placeholder="https://example.com / C:\資料\見積.xlsx / \\server\share" autocomplete="off">
+    </label>
+    <div class="row gap">
+      <button type="button" class="btn" id="btnPickFile"><span class="i" data-icon="file" aria-hidden="true"></span>ファイルを選ぶ…</button>
+      <button type="button" class="btn" id="btnPickFolder"><span class="i" data-icon="folder" aria-hidden="true"></span>フォルダを選ぶ…</button>
+    </div>
+    <p class="muted small" id="scPickNote">Excel・Word などのファイルやフォルダは、エクスプローラーからページへドラッグ＆ドロップしても追加できます。アプリ（.exe・ショートカット）は、アプリのアイコンが自動で付きます。</p>
+    <label class="field">名前（URL を入れると自動で入ります）
+      <input type="text" id="scName" maxlength="100" autocomplete="off">
+    </label>
+    <label class="field">ページ
+      <select id="scPage"></select>
+    </label>
+    <label class="field">ショートカットキー（任意・この欄でキーを押す。Backspace で解除）
+      <input type="text" id="scHotkey" placeholder="例: G / Alt+1" readonly>
+    </label>
+    <p class="error small hidden" id="scHotkeyErr"></p>
+    <fieldset class="iconbox">
+      <legend>アイコン（何も選ばなければファビコンなどを自動で使います）</legend>
+      <div class="search-wrap small">
+        <span class="i" data-icon="search" aria-hidden="true"></span>
+        <input type="text" id="scIconSearch" placeholder="アイコンを検索（例: メール、家、excel、github）" autocomplete="off" aria-label="アイコンを検索">
+      </div>
+      <div class="icon-tabs" id="scIconTabs" role="tablist" aria-label="アイコンの分類"></div>
+      <div class="icon-cands" id="scCands" role="listbox" aria-label="アイコンの候補"></div>
+      <p class="small muted icon-note" id="scIconNote"></p>
+      <div class="icon-edit">
+        <div class="icon-preview" id="scPreview"></div>
+        <div class="icon-controls">
+          <label class="field small">文字・絵文字
+            <input type="text" id="scIconText" maxlength="8" placeholder="例: 📁 / G">
+          </label>
+          <div class="swatches" id="scSwatches">
+            <span class="small muted">色</span>
+          </div>
+          <div class="row gap">
+            <button type="button" class="btn" id="btnPickImage"><span class="i" data-icon="image" aria-hidden="true"></span>画像を選ぶ…</button>
+            <button type="button" class="btn hidden" id="btnClearImage">画像を外す</button>
+          </div>
+          <input type="file" id="scImageFile" accept="image/*" class="hidden">
+        </div>
+      </div>
+    </fieldset>
+    <p class="error small hidden" id="scErr"></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="btnScCancel">キャンセル</button>
+      <button type="button" class="btn primary" id="btnScSave">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 設定 -->
+<div class="overlay hidden" id="dlgSettings">
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+    <h3 id="setTitle">設定</h3>
+    <div class="row gap">
+      <span class="small">言語 / 언어</span>
+      <select id="setLang" aria-label="言語 / 언어">
+        <option value="ja">日本語</option>
+        <option value="ko">한국어</option>
+      </select>
+    </div>
+    <label class="check"><input type="checkbox" id="setNewTab"> アイコンを押したとき新しいタブで開く</label>
+    <p class="muted small">オフにすると同じタブで開きます（Ctrl+クリック / 中クリックでは常に新しいタブ）。</p>
+
+    <h4>背景</h4>
+    <div class="row gap">
+      <span class="small">設定する場所</span>
+      <select id="bgScope" aria-label="背景を設定する場所"></select>
+    </div>
+    <div class="bg-presets" id="bgPresets"></div>
+    <div class="row gap">
+      <button type="button" class="btn" id="btnBgImage"><span class="i" data-icon="image" aria-hidden="true"></span>好きな画像を選ぶ…</button>
+      <input type="file" id="bgImageFile" accept="image/*" class="hidden">
+    </div>
+    <p class="muted small">ページごとの背景は、そのページまでスクロールすると切り替わります。色・グラデーション・画像のどれでもページごとに変えられます。「全体と同じ」にすると全ページ共通の背景を使います。画像はこのブラウザーの中に保存されます。</p>
+
+    <h4>表示</h4>
+    <div class="row gap">
+      <span class="small">テーマ</span>
+      <select id="setTheme" aria-label="テーマ">
+        <option value="auto">自動（Windows に合わせる）</option>
+        <option value="light">ライト</option>
+        <option value="dark">ダーク</option>
+      </select>
+    </div>
+    <div class="row gap">
+      <span class="small">ページの表示</span>
+      <select id="setPageMode" aria-label="ページの表示">
+        <option value="scroll">縦に並べてスクロール</option>
+        <option value="tabs">1 ページずつめくる</option>
+      </select>
+    </div>
+    <div class="row gap">
+      <span class="small">上の列</span>
+      <select id="setQuick" aria-label="上の列に出すもの">
+        <option value="recent">最近使ったもの</option>
+        <option value="frequent">よく使うもの（回数順）</option>
+        <option value="off">表示しない</option>
+      </select>
+    </div>
+    <p class="muted small">「1 ページずつめくる」では、左のページ一覧・ページ右上の矢印・PageUp / PageDown キーでページを切り替えます。</p>
+    <div class="row gap">
+      <span class="small">アイコンの大きさ</span>
+      <input type="range" id="setIconSize" min="36" max="96" step="2" aria-label="アイコンの大きさ">
+      <span class="small muted" id="setIconSizeVal"></span>
+    </div>
+    <div class="row gap">
+      <span class="small">名前の文字の大きさ</span>
+      <input type="range" id="setLabelSize" min="10" max="20" step="1" aria-label="アイコンの下の名前の文字の大きさ">
+      <span class="small muted" id="setLabelSizeVal"></span>
+    </div>
+    <div class="row gap">
+      <span class="small">1 行に並べる数</span>
+      <select id="setCols" aria-label="1 行に並べる数"></select>
+    </div>
+    <div class="row gap">
+      <span class="small">1 ページに入れるアイコン数</span>
+      <input type="number" id="setPerPage" min="0" max="200" class="num" aria-label="1 ページに入れるアイコン数">
+    </div>
+    <p class="muted small">0 = 制限なし。超えた分は次のページへ送られます。</p>
+
+    <h4>締切の通知</h4>
+    <label class="check"><input type="checkbox" id="setNotify"> 締切が今日・明日のタスクと、締切を過ぎたタスクを Windows の通知で知らせる</label>
+    <div class="row gap">
+      <span class="small">通知する時刻</span>
+      <select id="setNotifyHour" aria-label="通知する時刻"></select>
+      <button type="button" class="btn" id="btnNotifyTest">通知を試す</button>
+    </div>
+    <p class="muted small">1 日 1 回、この時刻を過ぎて最初にパソコンが動いているときに通知します（ブラウザーが開いているあいだだけ）。通知を押すと新しいタブを開きます。</p>
+
+    <h4>ローカルパス</h4>
+    <label class="check"><input type="checkbox" id="setUseHelper"> エクスプローラー / 既定のアプリで開く</label>
+    <p class="muted small" id="helperStatus"></p>
+
+    <h4>バックアップ</h4>
+    <div class="row gap">
+      <button type="button" class="btn" id="btnExport"><span class="i" data-icon="download" aria-hidden="true"></span>エクスポート（JSON 保存）</button>
+      <button type="button" class="btn" id="btnImport"><span class="i" data-icon="upload" aria-hidden="true"></span>インポート…</button>
+      <input type="file" id="importFile" accept=".json,application/json" class="hidden">
+    </div>
+    <label class="check small"><input type="checkbox" id="setExportBg" checked> 背景の画像も含める（ファイルが大きくなります）</label>
+    <p class="muted small">データはこのブラウザの中に保存されます（設定とタスクは localStorage、アイコンと背景の画像は IndexedDB）。エクスポートしたファイルには、アイコンの画像もすべて入ります。</p>
+    <div class="dialog-actions">
+      <button type="button" class="btn primary" id="btnSettingsClose">閉じる</button>
+    </div>
+  </div>
+</div>
+
+<!-- 右クリックメニュー -->
+<div class="ctxmenu hidden" id="ctxMenu" role="menu"></div>
+
+<!-- お知らせ -->
+<div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
+<script src="helper-token.js"></script>
+<script src="app-icons.js"></script>
+<script src="i18n.js"></script>
+<script src="vendor/jquery.min.js"></script>
+<script src="vendor/bootstrap-datepicker.min.js"></script>
+<script src="vendor/bootstrap-datepicker.ja.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

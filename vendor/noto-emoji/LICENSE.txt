@@ -1,0 +1,16 @@
+Noto Emoji (Google)
+https://github.com/googlefonts/noto-emoji
+https://googlefonts.github.io/noto-emoji-animation/
+
+*.svg  : Noto Emoji の絵。Apache License 2.0
+         https://www.apache.org/licenses/LICENSE-2.0
+*.webp : Noto Animated Emoji。CC BY 4.0（© Google）
+         https://creativecommons.org/licenses/by/4.0/
+         変更点: 512px の元データを 72px に縮小し、WebP に再圧縮しました。
+
+入手元: https://fonts.gstatic.com/s/e/notoemoji/latest/<コードポイント>/512.webp と emoji.svg（2026-12-20）
+
+ファイル名と顔
+  1f60a 😊 あと 8 日以上     1f642 🙂 あと 4〜7 日     1f61f 😟 あと 2〜3 日
+  1f620 😠 明日が締切        1f621 😡 今日が締切       1f92c 🤬 過ぎて 1〜2 日
+  1f47f 👿 過ぎて 3 日以上    2705  ✅ 完了

@@ -1,0 +1,4 @@
+# 補助スクリプトの合言葉（install.ps1 が作る。人に渡さない）
+helper-token.js
+# 補助スクリプトが結果を書く一時ファイル
+helper-result.js
