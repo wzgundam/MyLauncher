@@ -335,7 +335,9 @@
 
   function defaultSettings() {
     return {
-      newTab: true, sameTab: false, showTasks: true, useHelper: true,
+      newTab: false, sameTab: true, showTasks: true, useHelper: true,   // アイコンは今の画面で開く（設定で新しいタブにできる）
+      openV: 2,             // 開き方の初期値を「今の画面」に変えた版（これがない前のデータは今の画面に直す）
+      quickMax: 10,         // 上の列に出す数（5 / 10 / 15 / 20）
       iconSize: 56, labelSize: 12, cols: 0, perPage: 0, gcal: true, bg: { type: 'none', id: '' },
       notify: true, notifyHour: 9,
       theme: 'auto',        // auto | light | dark
@@ -492,7 +494,11 @@
     var def = defaultSettings();
     var st = d.settings;
     st.newTab = typeof rs.newTab === 'boolean' ? rs.newTab : (typeof rs.sameTab === 'boolean' ? !rs.sameTab : def.newTab);
+    // 前の版の初期値（新しいタブ）のままのデータは、新しい初期値（今の画面で開く）にそろえる
+    if (rs.openV !== 2) st.newTab = false;
+    st.openV = 2;
     st.sameTab = !st.newTab;
+    st.quickMax = [5, 10, 15, 20].indexOf(rs.quickMax) >= 0 ? rs.quickMax : def.quickMax;
     st.showTasks = typeof rs.showTasks === 'boolean' ? rs.showTasks : def.showTasks;
     st.pagesNav = ['auto', 'show', 'hide'].indexOf(rs.pagesNav) >= 0 ? rs.pagesNav : def.pagesNav;
     st.useHelper = typeof rs.useHelper === 'boolean' ? rs.useHelper : def.useHelper;
@@ -1600,7 +1606,6 @@
   }
 
   // よく使う / 最近使った（上の 1 列）
-  var QUICK_MAX = 10;
   function quickList() {
     var mode = data.settings.quick;
     if (mode === 'off') return [];
@@ -1608,7 +1613,7 @@
     used.sort(mode === 'frequent'
       ? function (a, b) { return (b.uses - a.uses) || (b.last - a.last); }
       : function (a, b) { return b.last - a.last; });
-    return used.slice(0, QUICK_MAX);
+    return used.slice(0, data.settings.quickMax);
   }
   function quickSection() {
     var list = quickList();
@@ -3412,7 +3417,8 @@
   function openSettings() {
     hideContextMenu();
     var st = data.settings;
-    $('#setNewTab').checked = st.newTab;
+    $('#setOpenIn').value = st.newTab ? 'new' : 'same';
+    $('#setQuickMax').value = String(st.quickMax);
     $('#setIconSize').value = st.iconSize;
     $('#setIconSizeVal').textContent = st.iconSize + 'px';
     $('#setLabelSize').value = st.labelSize;
@@ -3982,9 +3988,15 @@
     cols.appendChild(el('option', { value: '0', text: T('自動') }));
     for (var i = 4; i <= 12; i++) cols.appendChild(el('option', { value: String(i), text: String(i) }));
 
-    $('#setNewTab').addEventListener('change', function () {
-      data.settings.newTab = this.checked;
-      data.settings.sameTab = !this.checked;
+    $('#setQuickMax').addEventListener('change', function () {
+      data.settings.quickMax = [5, 10, 15, 20].indexOf(+this.value) >= 0 ? +this.value : 10;
+      save();
+      renderQuick();
+      applySearch();
+    });
+    $('#setOpenIn').addEventListener('change', function () {
+      data.settings.newTab = this.value === 'new';
+      data.settings.sameTab = !data.settings.newTab;
       save();
     });
     $('#setIconSize').addEventListener('input', function () {

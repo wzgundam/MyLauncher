@@ -181,8 +181,14 @@
       </div>
       <p class="muted small">近い順に 3 つまで、上の時計の横に表示します。</p>
       <h4>開き方</h4>
-      <label class="check"><input type="checkbox" id="setNewTab"> アイコンを押したとき新しいタブで開く</label>
-      <p class="muted small">オフにすると同じタブで開きます（Ctrl+クリック / 中クリックでは常に新しいタブ）。</p>
+      <div class="row gap">
+        <span class="small">アイコンを押したとき</span>
+        <select id="setOpenIn" aria-label="アイコンを押したときの開き方">
+          <option value="same">今の画面で開く</option>
+          <option value="new">新しいタブで開く</option>
+        </select>
+      </div>
+      <p class="muted small">Ctrl+クリック・中クリック・右クリックの「新しいタブで開く」は、いつも新しいタブで開きます。検索欄の Web 検索も、この設定に合わせます。</p>
       <h4>ローカルパス</h4>
       <label class="check"><input type="checkbox" id="setUseHelper"> エクスプローラー / 既定のアプリで開く</label>
       <p class="muted small" id="helperStatus"></p>
@@ -232,6 +238,15 @@
           <option value="recent">最近使ったもの</option>
           <option value="frequent">よく使うもの（回数順）</option>
           <option value="off">表示しない</option>
+        </select>
+      </div>
+      <div class="row gap">
+        <span class="small">上の列に出す数</span>
+        <select id="setQuickMax" aria-label="上の列に出す数">
+          <option value="5">5 個</option>
+          <option value="10">10 個</option>
+          <option value="15">15 個</option>
+          <option value="20">20 個</option>
         </select>
       </div>
       <h4>アイコン</h4>
