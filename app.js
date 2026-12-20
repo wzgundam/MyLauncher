@@ -386,7 +386,7 @@
   // 読み込むときは必ずここを通す。足りない項目は初期値で補う。
   function normalize(raw) {
     if (!raw || typeof raw !== 'object') raw = {};
-    var d = { pages: [], folders: [], shortcuts: [], tasks: [], ddays: [], settings: {} };
+    var d = { pages: [], folders: [], shortcuts: [], tasks: [], ddays: [], appLogos: [], settings: {} };
     var used = {};
 
     // アイコンのフォルダー { id, name }。中身はショートカットの folder で決まる
@@ -470,6 +470,14 @@
     d.tasks.filter(function (t) { return t.order === null; })
       .sort(function (a, b) { return b.priority - a.priority || a.created - b.created; })
       .forEach(function (t) { t.order = ++maxOrder; });
+    // この PC のアプリから取り出したロゴ { exe: ファイル名（小文字）, name, img }。「ブランド」に出し、同じアプリを登録したら自動で使う
+    (Array.isArray(raw.appLogos) ? raw.appLogos : []).slice(0, 100).forEach(function (a) {
+      if (!a || typeof a !== 'object' || typeof a.exe !== 'string') return;
+      var exe = a.exe.toLowerCase().slice(0, 100);
+      var img = okIconImg(a.img);
+      if (!/^[^\\/:*?"<>|]+\.(exe|lnk)$/.test(exe) || !img || d.appLogos.some(function (x) { return x.exe === exe; })) return;
+      d.appLogos.push({ exe: exe, name: str(a.name, 100) || exe.replace(/\.(exe|lnk)$/, ''), img: img });
+    });
     // D-day（{ id, name, date }。上の時計の横に出す）
     (Array.isArray(raw.ddays) ? raw.ddays : []).slice(0, 20).forEach(function (x) {
       if (!x || typeof x !== 'object') return;
@@ -569,6 +577,12 @@
         if (m && keys.indexOf(m[1]) < 0) keys.push(m[1]);
       });
     }
+    if (raw && Array.isArray(raw.appLogos)) {
+      raw.appLogos.forEach(function (a) {
+        var m = a && typeof a.img === 'string' && /^idb:(ic-[a-z0-9-]{1,40})$/.exec(a.img);
+        if (m && keys.indexOf(m[1]) < 0) keys.push(m[1]);
+      });
+    }
     var got = !keys.length ? Promise.resolve({}) : idbGetMany('icons', keys).catch(function () {
       return new Promise(function (r) { setTimeout(r, 400); }).then(function () { return idbGetMany('icons', keys); })
         .catch(function () { return {}; });
@@ -580,6 +594,13 @@
           if (!m) return;
           if (map[m[1]]) { s.iconImg = map[m[1]]; iconKnown[m[1]] = true; }
           else { if (typeof s.id === 'string') iconMissing[s.id] = s.iconImg; s.iconImg = ''; }   // 読めなければ自動のアイコンで表示
+        });
+      }
+      if (raw && Array.isArray(raw.appLogos)) {
+        raw.appLogos.forEach(function (a) {
+          var m = a && typeof a.img === 'string' && /^idb:(ic-[a-z0-9-]{1,40})$/.exec(a.img);
+          if (!m) return;
+          if (map[m[1]]) { a.img = map[m[1]]; iconKnown[m[1]] = true; } else a.img = '';
         });
       }
       data = raw ? normalize(raw) : initialData();
@@ -597,6 +618,13 @@
         if (iconKnown[k]) return Object.assign({}, s, { iconImg: 'idb:' + k });
         if (!iconStoring[k]) pending.push({ key: k, url: s.iconImg });
         return s;
+      }),
+      appLogos: data.appLogos.map(function (a) {
+        if (!/^data:/.test(a.img)) return a;
+        var k = iconKey(a.img);
+        if (iconKnown[k]) return Object.assign({}, a, { img: 'idb:' + k });
+        if (!iconStoring[k] && !pending.some(function (p) { return p.key === k; })) pending.push({ key: k, url: a.img });
+        return a;
       })
     };
     var ok = true;
@@ -622,9 +650,13 @@
   function cleanupIcons() {
     var used = {};
     data.shortcuts.forEach(function (s) { if (/^data:/.test(s.iconImg || '')) used[iconKey(s.iconImg)] = true; });
+    data.appLogos.forEach(function (a) { if (/^data:/.test(a.img)) used[iconKey(a.img)] = true; });
     var raw = readRaw();
     if (raw && Array.isArray(raw.shortcuts)) {
       raw.shortcuts.forEach(function (s) { var m = s && /^idb:(.+)$/.exec(s.iconImg || ''); if (m) used[m[1]] = true; });
+    }
+    if (raw && Array.isArray(raw.appLogos)) {
+      raw.appLogos.forEach(function (a) { var m = a && /^idb:(.+)$/.exec(a.img || ''); if (m) used[m[1]] = true; });
     }
     idbTx('icons', 'readonly', function (st) { return st.getAllKeys(); }).then(function (keys) {
       var old = (keys || []).filter(function (k) { return !used[k] && !iconStoring[k]; });
@@ -950,9 +982,8 @@
   }
 
   // 登録したアプリ（Code.exe など）に合うロゴ（app-icons.js）
-  function appIconFor(target) {
-    if (!target || !isLocal(target)) return '';
-    var leaf = leafName(target).toLowerCase();
+  // 用意してあるロゴ（app-icons.js）
+  function builtInAppIcon(leaf) {
     var list = window.MYLAUNCHER_APP_ICONS || [];
     for (var i = 0; i < list.length; i++) {
       var a = list[i];
@@ -960,6 +991,35 @@
         a.exe.some(function (e) { return String(e).toLowerCase() === leaf; })) return a.file;
     }
     return '';
+  }
+  function appIconFor(target) {
+    if (!target || !isLocal(target)) return '';
+    var leaf = leafName(target).toLowerCase();
+    var b = builtInAppIcon(leaf);
+    if (b) return b;
+    // この PC のアプリから取り出して覚えたロゴ
+    for (var i = 0; i < data.appLogos.length; i++) if (data.appLogos[i].exe === leaf) return data.appLogos[i].img;
+    return '';
+  }
+  // 取り出したアプリのアイコンを「ブランド」に覚える（用意してあるロゴがあるアプリは覚えない）
+  function rememberAppLogo(target, name, url) {
+    var exe = leafName(target).toLowerCase();
+    if (!/\.(exe|lnk)$/.test(exe) || builtInAppIcon(exe) || !okIconImg(url)) return false;
+    data.appLogos = data.appLogos.filter(function (a) { return a.exe !== exe; });
+    data.appLogos.unshift({ exe: exe, name: (name || exe.replace(/\.(exe|lnk)$/, '')).slice(0, 100), img: url });
+    if (data.appLogos.length > 100) data.appLogos.length = 100;
+    return true;
+  }
+  // 前の版で取り出して、ショートカットにだけ付いているアプリのアイコンも覚える
+  function collectAppLogos() {
+    var added = false;
+    data.shortcuts.forEach(function (s) {
+      if (!isLocal(s.target) || !/\.(exe|lnk)$/i.test(s.target) || !/^data:image\/png;base64,/.test(s.iconImg || '')) return;
+      var exe = leafName(s.target).toLowerCase();
+      if (data.appLogos.some(function (a) { return a.exe === exe; })) return;
+      if (rememberAppLogo(s.target, s.name, s.iconImg)) added = true;
+    });
+    if (added) save();
   }
 
   // 優先順: 画像 → 文字・絵文字 → 自動（アプリのロゴ、URL ならファビコン、ファイルは拡張子、なければ頭文字）
@@ -1110,6 +1170,7 @@
         if (!s2 || s2.target !== target || !/^data:image\/png;base64,/.test(url) || !okIconImg(url)) return false;
         if (!force && !needsAppIcon(s2)) return false;
         s2.iconImg = url; s2.iconSvg = null; s2.iconText = '';
+        rememberAppLogo(target, s2.name, url);
         save();
         renderPagesSoon();
         return true;
@@ -2552,6 +2613,11 @@
     return iconLibLoading;
   }
 
+  // 「ブランド」に出す、この PC のアプリから取り出したロゴ
+  function myAppLogos() {
+    return data.appLogos.map(function (a) { return { file: a.img, name: a.name, kw: a.exe + ' ' + T('この PC'), exe: a.exe, mine: true }; });
+  }
+
   function renderPicker() {
     if (!dlg) return;
     var box = $('#scCands'), tabs = $('#scIconTabs'), note = $('#scIconNote');
@@ -2587,7 +2653,7 @@
         return words.every(function (w) { return hay.indexOf(w) >= 0; });
       };
       charas = iconLib.avatars.filter(imgHit);
-      apps = iconLib.apps.filter(imgHit);
+      apps = iconLib.apps.concat(myAppLogos()).filter(imgHit);
     } else if (pickerTab === 'chara') {
       charas = iconLib.avatars;
     } else if (pickerTab === 'emoji') {
@@ -2595,7 +2661,7 @@
     } else {
       var set = iconLib.sets.filter(function (x) { return x.id === pickerTab; })[0] || iconLib.sets[0];
       names = set ? set.list : [];
-      if (set && set.id === 'brand') apps = iconLib.apps;
+      if (set && set.id === 'brand') apps = iconLib.apps.concat(myAppLogos());
     }
 
     box.textContent = '';
@@ -2608,9 +2674,11 @@
       }, [el('img', { src: a.file, alt: '', draggable: 'false' })]));
     });
     apps.forEach(function (a) {
+      var label = LANG === 'ko' && a.ko ? a.ko : a.name;
       box.appendChild(el('button', {
-        type: 'button', class: 'cand app', role: 'option', dataset: { img: a.file },
-        title: LANG === 'ko' && a.ko ? a.ko : a.name, 'aria-label': LANG === 'ko' && a.ko ? a.ko : a.name
+        type: 'button', class: 'cand app' + (a.mine ? ' mine' : ''), role: 'option',
+        dataset: a.mine ? { img: a.file, exe: a.exe } : { img: a.file },
+        title: a.mine ? label + T('（この PC から取り出したロゴ。右クリックで外せます）') : label, 'aria-label': label
       }, [el('img', { src: a.file, alt: '', draggable: 'false' })]));
     });
     names.slice(0, PICKER_MAX).forEach(function (n) {
@@ -2674,6 +2742,17 @@
   var iconSearchTimer = null;
   function setupIconPicker() {
     $('#scCands').addEventListener('click', function (e) { pickCandidate(e.target.closest('.cand')); });
+    // 取り出したロゴは右クリックで「ブランド」から外せる（使っているショートカットのアイコンはそのまま）
+    $('#scCands').addEventListener('contextmenu', function (e) {
+      var b = e.target.closest('.cand.mine');
+      if (!b) return;
+      e.preventDefault();
+      var a = data.appLogos.filter(function (x) { return x.exe === b.dataset.exe; })[0];
+      if (!a || !confirm(T('「') + a.name + T('」のロゴを「ブランド」から外しますか？（使っているショートカットのアイコンはそのままです）'))) return;
+      data.appLogos = data.appLogos.filter(function (x) { return x !== a; });
+      save();
+      renderPicker();
+    });
     var search = $('#scIconSearch');
     search.addEventListener('input', function () {
       clearTimeout(iconSearchTimer);
@@ -3821,6 +3900,9 @@
         data.shortcuts.push(s);
         added++;
       });
+      incoming.appLogos.forEach(function (a) {
+        if (!data.appLogos.some(function (x) { return x.exe === a.exe; })) data.appLogos.push(a);
+      });
       var tAdded = 0;
       incoming.tasks.forEach(function (t) {
         if (data.tasks.some(function (x) { return x.text === t.text && x.due === t.due; })) return;
@@ -4120,6 +4202,7 @@
     setInterval(tickClock, 1000);
     setTimeout(maybeAutoBackup, 4000);   // 自動バックアップ（間隔が来ていれば）
     setTimeout(fixErrorNames, 2500);
+    collectAppLogos();
 
     // 日付が変わったら締切の表示を合わせる
     var lastDay = todayYmd();
