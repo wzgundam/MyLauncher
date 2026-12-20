@@ -2610,7 +2610,7 @@
     apps.forEach(function (a) {
       box.appendChild(el('button', {
         type: 'button', class: 'cand app', role: 'option', dataset: { img: a.file },
-        title: a.name, 'aria-label': a.name
+        title: LANG === 'ko' && a.ko ? a.ko : a.name, 'aria-label': LANG === 'ko' && a.ko ? a.ko : a.name
       }, [el('img', { src: a.file, alt: '', draggable: 'false' })]));
     });
     names.slice(0, PICKER_MAX).forEach(function (n) {
