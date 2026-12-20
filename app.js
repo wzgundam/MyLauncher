@@ -3486,7 +3486,11 @@
   function hasApi(name) { return !!(window.chrome && chrome.permissions && chrome[name] !== undefined); }
   // 追加の権限（downloads / bookmarks）。request はボタンを押したときなど、利用者の操作の中で呼ぶ
   function askPermission(perm) {
-    if (!(window.chrome && chrome.permissions)) return Promise.resolve(false);
+    if (!(window.chrome && chrome.permissions)) {
+      // index.html をファイルとして直接開いているときは、ブラウザーの機能（許可・ブックマーク・ダウンロード）が使えない
+      toast(T('この機能は、拡張機能として入れたときだけ使えます（index.html を直接開いているときは使えません）。'), 9000);
+      return Promise.resolve(null);
+    }
     return new Promise(function (resolve) {
       chrome.permissions.request({ permissions: [perm] }, function (ok) {
         var err = chrome.runtime.lastError;
