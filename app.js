@@ -146,6 +146,7 @@
     'arrow-right': [['path', { d: 'M5 12h14' }], ['path', { d: 'm12 5 7 7-7 7' }]],
     app: [['rect', { x: 3, y: 3, width: 18, height: 18, rx: 3 }], ['path', { d: 'M3 8h18' }], ['path', { d: 'M7 5.5h.01' }], ['path', { d: 'M10 5.5h.01' }]],
     star: [['polygon', { points: '12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2', fill: 'currentColor' }]],
+    sidebar: [['rect', { x: 3, y: 3, width: 18, height: 18, rx: 2 }], ['path', { d: 'M9 3v18' }]],
     bookmark: [['path', { d: 'm19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z' }]],
     'link-off': [['path', { d: 'M9 17H7A5 5 0 0 1 7 7' }], ['path', { d: 'M15 7h2a5 5 0 0 1 4 8' }], ['path', { d: 'M8 12h4' }], ['path', { d: 'm2 2 20 20' }]],
     postpone: [['path', { d: 'M12 6v6l2 1' }], ['path', { d: 'M20.5 13A8.5 8.5 0 1 1 18 6.5' }], ['path', { d: 'M21 3v5h-5' }]]
@@ -338,6 +339,7 @@
       theme: 'auto',        // auto | light | dark
       quick: 'recent',      // 上の「最近使った」の列: off | recent | frequent
       pageMode: 'scroll',   // scroll（全ページを縦に並べる）| tabs（1 ページずつ）
+      pagesNav: 'auto',     // 左のページ一覧: auto（ページが 2 つ以上のときだけ）| show | hide
       engine: 'google',     // Web 検索: google | naver | youtube | bing | duckduckgo
       autoBackup: 'off',    // 自動バックアップ: off | daily | weekly
       backupLast: 0,        // 最後に自動バックアップした時刻
@@ -482,6 +484,7 @@
     st.newTab = typeof rs.newTab === 'boolean' ? rs.newTab : (typeof rs.sameTab === 'boolean' ? !rs.sameTab : def.newTab);
     st.sameTab = !st.newTab;
     st.showTasks = typeof rs.showTasks === 'boolean' ? rs.showTasks : def.showTasks;
+    st.pagesNav = ['auto', 'show', 'hide'].indexOf(rs.pagesNav) >= 0 ? rs.pagesNav : def.pagesNav;
     st.useHelper = typeof rs.useHelper === 'boolean' ? rs.useHelper : def.useHelper;
     st.iconSize = clampInt(rs.iconSize, 36, 96, def.iconSize);
     st.labelSize = clampInt(rs.labelSize, 10, 20, def.labelSize);
@@ -1153,6 +1156,12 @@
   /* ===================================================================
    * 画面: 全体
    * =================================================================== */
+  // 左のページ一覧を出すか（自動: ページが 2 つ以上のときだけ）
+  function pagesNavVisible() {
+    var m = data.settings.pagesNav;
+    return m === 'show' || (m === 'auto' && data.pages.length > 1);
+  }
+
   function applyLook() {
     var st = data.settings;
     var root = document.documentElement.style;
@@ -1161,6 +1170,10 @@
     root.setProperty('--cols', st.cols ? String(st.cols) : 'auto-fill');
     document.body.classList.toggle('no-tasks', !st.showTasks);
     $('#btnToggleTasks').setAttribute('aria-pressed', st.showTasks ? 'true' : 'false');
+    var navOn = pagesNavVisible();
+    document.body.classList.toggle('no-pages', !navOn);
+    $('#btnTogglePages').setAttribute('aria-pressed', navOn ? 'true' : 'false');
+    $('#btnTogglePages').title = navOn ? T('ページの一覧を隠す') : st.pagesNav === 'auto' ? T('ページの一覧を出す（ページが 1 つなので自動で隠しています）') : T('ページの一覧を出す');
     if (st.theme === 'auto') document.documentElement.removeAttribute('data-theme');
     else document.documentElement.setAttribute('data-theme', st.theme);
     document.body.classList.toggle('mode-tabs', st.pageMode === 'tabs');
@@ -3304,6 +3317,7 @@
     $('#setTheme').value = st.theme;
     $('#setPageMode').value = st.pageMode;
     $('#setQuick').value = st.quick;
+    $('#setPagesNav').value = st.pagesNav;
     $('#setPerPage').value = st.perPage;
     $('#setNotify').checked = st.notify;
     $('#setNotifyHour').value = String(st.notifyHour);
@@ -3835,6 +3849,17 @@
       next.focus();
     });
     showSettingsTab('general');
+    $('#btnTogglePages').addEventListener('click', function () {
+      data.settings.pagesNav = pagesNavVisible() ? 'hide' : 'show';
+      save();
+      applyLook();
+      if (isOpen('#dlgSettings')) $('#setPagesNav').value = data.settings.pagesNav;
+    });
+    $('#setPagesNav').addEventListener('change', function () {
+      data.settings.pagesNav = this.value;
+      save();
+      applyLook();
+    });
     $('#btnToggleTasks').addEventListener('click', function () {
       data.settings.showTasks = !data.settings.showTasks;
       save();

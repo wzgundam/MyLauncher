@@ -217,7 +217,8 @@ body.has-bg .tile:hover { background: rgba(255,255,255,.14); }
 #clockTime { font-size: 34px; font-weight: 700; letter-spacing: .5px; font-variant-numeric: tabular-nums; }
 #clockDate { color: var(--fg-soft); font-size: 14px; }
 .topbar-actions { display: flex; gap: 8px; }
-#btnToggleTasks[aria-pressed="true"] { border-color: var(--primary); color: var(--link); }
+#btnToggleTasks[aria-pressed="true"],
+#btnTogglePages[aria-pressed="true"] { border-color: var(--primary); color: var(--link); }
 
 /* ===== 3 列 ===== */
 .layout {
@@ -229,8 +230,12 @@ body.has-bg .tile:hover { background: rgba(255,255,255,.14); }
 }
 body.no-tasks .layout { grid-template-columns: 210px 1fr; }
 body.no-tasks .tasks { display: none; }
+/* 左のページ一覧を隠す */
+body.no-pages .layout { grid-template-columns: 1fr 420px; }
+body.no-pages.no-tasks .layout { grid-template-columns: 1fr; }
+body.no-pages .pagenav { display: none; }
 @media (max-width: 1000px) {
-  .layout, body.no-tasks .layout { grid-template-columns: 1fr; height: auto; }
+  .layout, body.no-tasks .layout, body.no-pages .layout { grid-template-columns: 1fr; height: auto; }
   .pagenav { position: static; }
 }
 

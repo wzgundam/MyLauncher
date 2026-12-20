@@ -12,6 +12,7 @@
   <header class="topbar">
     <div class="clock"><span id="clockTime">--:--</span><span id="clockDate"></span><span class="ddays" id="ddays"></span></div>
     <div class="topbar-actions">
+      <button type="button" class="btn" id="btnTogglePages" aria-pressed="true"><span class="i" data-icon="sidebar" aria-hidden="true"></span>ページ</button>
       <button type="button" class="btn" id="btnToggleTasks" aria-pressed="true"><span class="i" data-icon="list-checks" aria-hidden="true"></span>タスク</button>
       <button type="button" class="btn" id="btnSettings"><span class="i" data-icon="settings" aria-hidden="true"></span>設定</button>
     </div>
@@ -217,6 +218,14 @@
         </select>
       </div>
       <p class="muted small">「1 ページずつめくる」では、左のページ一覧・ページ右上の矢印・PageUp / PageDown キーでページを切り替えます。</p>
+      <div class="row gap">
+        <span class="small">左のページ一覧</span>
+        <select id="setPagesNav" aria-label="左のページ一覧">
+          <option value="auto">自動（ページが 2 つ以上のときだけ表示）</option>
+          <option value="show">いつも表示</option>
+          <option value="hide">隠す</option>
+        </select>
+      </div>
       <div class="row gap">
         <span class="small">上の列</span>
         <select id="setQuick" aria-label="上の列に出すもの">
