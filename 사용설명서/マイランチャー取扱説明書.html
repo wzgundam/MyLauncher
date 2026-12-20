@@ -160,7 +160,7 @@ figcaption{font-size:13px;color:var(--soft);margin-top:6px}
 <div class="note">インストール用のファイル（<strong>setup.bat</strong>）で入れた場合は、補助スクリプトもすでに登録されています。4 だけで大丈夫です。</div>
 <ol><li><code>MyLauncher\helper</code> フォルダーの <code>install.ps1</code> を右クリックします。</li><li><strong>PowerShell で実行</strong> を選びます。</li><li>終わったら <code>chrome://extensions</code> でマイランチャーの <strong>↻（再読み込み）</strong> を押します。</li><li>初めてファイルを開くとき、Chrome が「mylauncher を開きますか？」と聞いてきたら、<strong>常に許可</strong> にチェックを入れて <strong>開く</strong> を押します。</li></ol>
 <h3 id="入れると使える機能">入れると使える機能</h3>
-<ul><li>ファイル・フォルダーを、エクスプローラー・既定のアプリで開く</li><li>ショートカット追加の画面の <strong>ファイルを選ぶ… / フォルダを選ぶ…</strong></li><li>エクスプローラーからファイル・フォルダーをドラッグ＆ドロップで追加</li><li>アプリ（.exe）のアイコンを取り出す（右クリック → <strong>アプリのアイコンを使う</strong>）</li><li>開けないショートカットの点検で、ファイル・フォルダーも確かめる</li></ul>
+<ul><li>ファイル・フォルダーを、エクスプローラー・既定のアプリで開く</li><li>プログラム（.exe）・バッチファイル（.bat・.cmd）を動かす — そのファイルのあるフォルダーで動くので、相対パスを使う .bat もそのまま動きます（補助スクリプトがないときは、動かせないという案内が出ます）</li><li>ショートカット追加の画面の <strong>ファイルを選ぶ… / フォルダを選ぶ…</strong></li><li>エクスプローラーからファイル・フォルダーをドラッグ＆ドロップで追加</li><li>アプリ（.exe）のアイコンを取り出す（右クリック → <strong>アプリのアイコンを使う</strong>）</li><li>開けないショートカットの点検で、ファイル・フォルダーも確かめる</li></ul>
 <h3 id="やめるとき">やめるとき</h3>
 <p><code>helper</code> フォルダーの <code>uninstall.ps1</code> を同じ方法で実行します。</p>
 <div class="note"><code>helper-token.js</code> は補助スクリプトの合言葉のファイルです。人に渡さないでください。</div>

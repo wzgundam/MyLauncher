@@ -60,7 +60,13 @@ switch ($action) {
             [void][Windows.Forms.MessageBox]::Show($msg, (J 0x30DE,0x30A4,0x30E9,0x30F3,0x30C1,0x30E3,0x30FC))
             exit 1
         }
-        Invoke-Item -LiteralPath $path
+        if (Test-Path -LiteralPath $path -PathType Container) {
+            Invoke-Item -LiteralPath $path
+        } else {
+            # start files in their own folder (a .bat with relative paths would otherwise run in the wrong place)
+            $dir = Split-Path -Parent $path
+            try { Start-Process -FilePath $path -WorkingDirectory $dir } catch { Invoke-Item -LiteralPath $path }
+        }
     }
 
     'pick' {

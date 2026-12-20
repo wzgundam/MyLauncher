@@ -1124,6 +1124,11 @@
         launchProtocol('mylauncher://open/' + TOKEN + '/' + b64urlEncode(target));
         return;
       }
+      // ブラウザーはプログラム（.exe / .bat など）を動かせない（ダウンロードになるだけ）
+      if (fileKind(target) === 'app') {
+        toast(T('プログラム（.exe・.bat など）を動かすには補助スクリプトが要ります（設定 → 一般 → ローカルパス）。'), 6000);
+        return;
+      }
       openUrl(toFileUrl(target), newTab);
       return;
     }
