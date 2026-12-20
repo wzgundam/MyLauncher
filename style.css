@@ -432,14 +432,17 @@ body.has-bg .icon.folder-icon { background: color-mix(in srgb, var(--card) 55%, 
 .task-group-title .svgi { width: 14px; height: 14px; }
 .task {
   display: grid; grid-template-columns: 22px 30px 1fr 30px; gap: 8px;
-  align-items: start; padding: 12px 2px; border-bottom: 1px solid var(--line);
+  align-items: center; padding: 12px 2px; border-bottom: 1px solid var(--line);
 }
-.task input[type=checkbox] { margin-top: 7px; }
+/* メモを開いているときは、チェックと顔を上にそろえる */
+.task:has(textarea.memo) { align-items: start; }
+.task:has(textarea.memo) input[type=checkbox] { margin-top: 7px; }
+.task input[type=checkbox] { margin: 0; }
 .task .face { width: 30px; height: 30px; }
 .task .face img { width: 30px; height: 30px; display: block; }
 .task.done .face img { width: 22px; height: 22px; margin: 4px; }
 .task .body { min-width: 0; }
-.task .title { display: flex; gap: 8px; align-items: center; }
+.task .title { display: flex; gap: 8px; align-items: center; line-height: 1.4; }
 .task .stars {
   display: inline-flex; gap: 1px; padding: 2px; border: 0; background: none; border-radius: 4px;
   color: var(--star); flex: none;
@@ -448,7 +451,9 @@ body.has-bg .icon.folder-icon { background: color-mix(in srgb, var(--card) 55%, 
 .task .stars .svgi.off { color: var(--star-off); }
 .task .name { font-weight: 600; word-break: break-word; cursor: text; }
 .task.done .name { text-decoration: line-through; color: var(--fg-soft); font-weight: 500; }
-.task .due { font-size: 12px; color: var(--fg-soft); margin-top: 1px; }
+.task .due { font-size: 12px; line-height: 1.4; color: var(--fg-soft); margin-top: 4px; }
+/* 完了したタスクは全体を薄く */
+.task.done .stars, .task.done .face { opacity: .5; }
 .task .due.warn { color: var(--accent); font-weight: 600; }
 .task .due.bad { color: var(--danger); font-weight: 700; }
 .task .rep {
